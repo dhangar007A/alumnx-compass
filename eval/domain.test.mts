@@ -1,0 +1,144 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { rank, type Listing, type Profile } from "../src/domain/ranking.mts";
+import { estimateNanoUSD } from "../src/domain/usage.mts";
+
+const p: Profile = {
+  skills: ["NodeJS", "Postgres", "React"],
+  years: 2,
+  targetRole: "backend",
+};
+const a: Listing = {
+  title: "API developer",
+  role: "backend",
+  url: "https://jobs.example.org/a?ref=source",
+  workMode: "remote",
+  minYears: 2,
+  requiredSkills: ["Node.js", "PostgreSQL", "MCP"],
+};
+const b: Listing = {
+  title: "Local API role",
+  role: "backend",
+  url: "https://jobs.example.org/b",
+  city: "Pune",
+  workMode: "onsite",
+  minYears: 1,
+  requiredSkills: ["Node.js", "PostgreSQL"],
+};
+const c: Listing = {
+  ...b,
+  title: "Senior API role",
+  url: "https://jobs.example.org/c",
+  minYears: 5,
+};
+const d: Listing = {
+  url: "https://jobs.example.org/d",
+  title: "No detailed requirements",
+};
+test("ranks by supported fit and separates stretch and unverified results", () => {
+  const rows = rank(p, [d, c, a, b]);
+  assert.deepEqual(
+    rows.map((x) => x.job.title),
+    [b, a, c, d].map((x) => x.title),
+  );
+  assert.deepEqual(
+    rows.map((x) => x.group),
+    ["relevant", "relevant", "stretch", "unverified"],
+  );
+});
+test("shows supported skills, unverified requirements and original URL", () => {
+  const [first] = rank(p, [a]);
+  assert.deepEqual(first.matched, ["node.js", "postgresql"]);
+  assert.deepEqual(first.unverified, ["mcp"]);
+  assert.deepEqual(first.points, { skills: 40, role: 25, experience: 15 });
+  assert.equal(first.job.url, a.url);
+});
+test("remote only hides stronger local, hybrid and unknown locations", () => {
+  const hybrid: Listing = {
+    ...b,
+    workMode: "hybrid",
+    url: "https://jobs.example.org/e",
+  };
+  assert.deepEqual(
+    rank({ ...p, remoteOnly: true }, [b, c, d, a, hybrid]).map((x) => x.job),
+    [a],
+  );
+});
+test("empty result stays empty for incompatible hard requirements", () => {
+  assert.equal(rank({ ...p, cityOnly: "Hyderabad" }, [a, b]).length, 0);
+});
+test("deduplicates links from both searches and skill aliases within a listing", () => {
+  const duplicate = { ...a, requiredSkills: ["NodeJS", "Node.js"] };
+  const rows = rank(p, [duplicate, a, { ...a, url: a.url + "#title" }]);
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].requiredCount, 1);
+});
+test("drops non-HTTPS, malformed or credential-bearing links", () => {
+  assert.deepEqual(
+    rank(
+      p,
+      [
+        "javascript:void(0)",
+        "invalid",
+        "http://example.org",
+        "https://x@example.org",
+      ].map((url) => ({ ...a, url })),
+    ),
+    [],
+  );
+});
+test("unknown experience is not a rejection or a fabricated match", () => {
+  const [row] = rank({ skills: ["postgres"] }, [a]);
+  assert.equal(row.experience, "unknown");
+  assert.equal(row.points.experience, 0);
+  assert.equal(row.role, null);
+});
+test("JavaScript is not Java and C++ is not C", () => {
+  const [row] = rank({ skills: ["JS", "C++"] }, [
+    { ...a, requiredSkills: ["Java", "C"] },
+  ]);
+  assert.deepEqual(row.matched, []);
+  assert.equal(row.group, "unverified");
+});
+test("a corrected profile changes the explanation and ranking", () => {
+  const [row] = rank({ ...p, skills: ["MCP"] }, [b, a]);
+  assert.equal(row.job, a);
+  assert.deepEqual(row.matched, ["mcp"]);
+});
+const rates = {
+  model: "gemini-3.1-flash-lite",
+  revision: "2026-12-29",
+  input: 0.25,
+  output: 1.5,
+};
+const usage = {
+  promptTokenCount: 1200,
+  candidatesTokenCount: 180,
+  thoughtsTokenCount: 20,
+  totalTokenCount: 1400,
+};
+test("thinking tokens are counted exactly once", () => {
+  assert.equal(estimateNanoUSD(rates.model, usage, rates), 600000);
+});
+test("cached tokens are a subset of input, using an illustrative cache tariff", () => {
+  assert.equal(
+    estimateNanoUSD(
+      rates.model,
+      { ...usage, cachedContentTokenCount: 200 },
+      { ...rates, cache: 0.05 },
+    ),
+    560000,
+  );
+});
+test("missing or inconsistent usage and unknown tariffs stay unknown", () => {
+  for (const u of [
+    undefined,
+    { ...usage, totalTokenCount: 0 },
+    { ...usage, cachedContentTokenCount: 1 },
+    { ...usage, toolUsePromptTokenCount: 12 },
+    { ...usage, promptTokenCount: -1 },
+  ]) {
+    assert.equal(estimateNanoUSD(rates.model, u, rates), null);
+  }
+  assert.equal(estimateNanoUSD("unpriced", usage, rates), null);
+});

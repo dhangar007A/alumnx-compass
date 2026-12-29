@@ -1,0 +1,48 @@
+{
+  "name": "alumnx-compass",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "knowledge": "python eval/snapshot.py --write",
+    "check": "tsc --noEmit",
+    "build": "npm run check && vite build",
+    "start": "node --env-file-if-exists=.env --experimental-strip-types src/server/index.mts",
+    "dev": "npm run build && npm start",
+    "test": "node --experimental-strip-types eval/domain.test.mts && node --experimental-strip-types eval/app.test.mts",
+    "test:ui": "playwright test eval/browser.spec.ts --workers=1"
+  },
+  "keywords": [],
+  "author": "",
+  "description": "A conversational guide to Alumnx programs and jobs",
+  "dependencies": {
+    "@electric-sql/pglite": "^0.6.4",
+    "@fastify/cookie": "^11.1.6",
+    "@fastify/multipart": "^10.1.10",
+    "@fastify/rate-limit": "^11.3.1",
+    "@fastify/static": "^11.0.0",
+    "@fontsource-variable/inter": "^6.0.1",
+    "@fontsource-variable/manrope": "^6.0.0",
+    "@google/genai": "^3.12.0",
+    "@modelcontextprotocol/sdk": "^1.32.3",
+    "fastify": "^5.12.10",
+    "lucide-react": "^1.96.0",
+    "mammoth": "^1.13.1",
+    "pdfjs-dist": "^5.4.624",
+    "pg": "^8.23.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "word-extractor": "^1.0.4",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.1",
+    "@types/node": "^22.20.8",
+    "@types/pg": "^8.23.1",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "prettier": "^3.10.3",
+    "typescript": "5.9",
+    "vite": "^8.4.6"
+  }
+}

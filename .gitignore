@@ -1,0 +1,19 @@
+# Local source documents and private configuration
+/*.pdf
+docs/architecture-form.md
+.env
+.env.*
+!.env.example
+*.pem
+uploads/
+private/
+*.log
+*.local
+# Build and test output
+node_modules/
+dist/
+coverage/
+__pycache__/
+tmp/
+test-results/
+playwright-report/

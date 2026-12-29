@@ -1,0 +1,240 @@
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import { rank } from "../domain/ranking.mts";
+import type { Job, Candidate, Reply, Turn } from "../shared.mts";
+
+export function roleFor(text: string) {
+  return [
+    ["full stack", /full[ -]?stack/i],
+    ["frontend", /front[ -]?end|react|angular/i],
+    ["backend", /back[ -]?end|node\.?js|fastapi/i],
+    ["data science", /data scien/i],
+    ["data", /data|analyst/i],
+    ["AI", /\b(ml|ai|llm)\b|machine learning/i],
+    ["DevOps", /devops|cloud/i],
+    ["software", /software|developer/i],
+  ].find(([, re]) => (re as RegExp).test(text))?.[0] as string | undefined;
+}
+
+export function parseJobs(text: string) {
+  const rows: Job[] = [];
+  for (const block of text.split(/(?:^|\n)\s*\d+\.\s+(?=\*\*)/).slice(1)) {
+    const title = block.match(/^\*\*(.+?)\*\*(?: at (.+))?/);
+    const url = block.match(/Apply:\s*(https:\/\/[^\s]+)/i)?.[1];
+    if (!title || !url || /\/mcp\//i.test(url)) continue;
+    const field = (key: string) =>
+      block
+        .match(
+          new RegExp(key + String.raw`:\s*(.+?)(?=\s*\|\s*\w+:|\r?\n|$)`, "i"),
+        )?.[1]
+        ?.trim();
+    const exp = field("Experience"),
+      loc = field("Location");
+    const mode = field("Mode") || loc || "";
+    rows.push({
+      title: title[1],
+      company: title[2]?.trim(),
+      url,
+      role: roleFor(title[1]),
+      location: loc,
+      city: loc?.split(",")[0],
+      workMode: /hybrid/i.test(mode)
+        ? "hybrid"
+        : /\bremote\b/i.test(mode)
+          ? "remote"
+          : /office|onsite/i.test(mode)
+            ? "onsite"
+            : undefined,
+      minYears: exp?.match(/^\d+/)
+        ? parseInt(exp)
+        : /fresher/i.test(exp || "")
+          ? 0
+          : undefined,
+      experienceText: exp,
+      requiredSkills: field("Skills")
+        ?.split(",")
+        .map((s) => s.trim())
+        .filter(Boolean),
+    });
+  }
+  if (
+    !rows.length &&
+    !/no (?:matching |relevant |suitable )?(?:jobs|results|matches)|couldn.t find|no .* found/i.test(
+      text,
+    )
+  )
+    throw Error("Unrecognized response");
+  return rows;
+}
+
+export async function searchPortal(
+  keyword: string,
+  profile?: Candidate,
+): Promise<Job[]> {
+  const u = new URL(process.env.ALUMNX_MCP_URL || "");
+  if (
+    u.origin !== "https://api.alumnx.com" ||
+    !u.pathname.startsWith("/mcp/") ||
+    u.username ||
+    u.password
+  )
+    throw Error();
+  const client = new Client({ name: "alumnx-compass", version: "0.1.0" });
+  const name = profile ? "search_jobs_by_resume" : "search_jobs_by_keyword";
+  const args = profile
+    ? {
+        resumeText: [
+          profile.targetRole,
+          profile.education,
+          profile.years != null ? profile.years + " years experience" : "",
+          "Skills: " + profile.skills.join(", "),
+        ]
+          .filter(Boolean)
+          .join("\n"),
+        topN: 15,
+      }
+    : { keyword, topN: 15 };
+  try {
+    await client.connect(
+      new StreamableHTTPClientTransport(u, {
+        requestInit: { redirect: "error" },
+      }),
+      { timeout: 8500 },
+    );
+    const result = await client.callTool({ name, arguments: args }, undefined, {
+      timeout: 14000,
+    });
+    if (result.isError || !Array.isArray(result.content)) throw Error();
+    const text = result.content
+      .filter((x) => x.type === "text")
+      .map((x) => x.text)
+      .join("\n");
+    if (text.includes(u.pathname)) throw Error();
+    return parseJobs(text);
+  } finally {
+    await client.close().catch(() => {});
+  }
+}
+
+export function searchIntent(q: string, previous?: Turn) {
+  const refine =
+    !!previous?.allJobs &&
+    /^(?:only |show |filter |what about |now )?(remote|hybrid|on[ -]?site|all (jobs|roles|locations)|clear filters|why (is|this)|explain|show more)/i.test(
+      q,
+    );
+  const find =
+    /\b(jobs?|openings?|vacancies|internships?|positions?|roles?|hiring|opportunities)\b/i.test(
+      q,
+    ) &&
+    !/guarantee|placement|talent hunt|difference|mean\b|curriculum|career advice|portal|interview prep|hiring managers?|referral|\bvs\.?\b|versus/i.test(
+      q,
+    ) &&
+    (!/\b(what|which|why|how|explain|compare|learn|become|describe)\b/i.test(
+      q,
+    ) ||
+      /\b(openings?|hiring|available|apply|vacancies|match|fit|suit|open roles?|open jobs?)\b/i.test(
+        q,
+      ));
+  return { find, refine };
+}
+export async function discover(
+  q: string,
+  profile?: Candidate,
+  previous?: Turn,
+): Promise<Reply> {
+  const refine = !profile && searchIntent(q, previous).refine;
+  const candidate = refine ? previous?.profile : profile;
+  if (!candidate && !refine && (/@|https?:|\d{8}/i.test(q) || q.length > 110))
+    return {
+      topic: "Jobs",
+      answer:
+        "Please give me just the role or skill to search, without contact details. For example, “Find Python jobs”.",
+    };
+  const keyword = refine
+    ? previous?.keyword
+    : q
+        .replace(
+          /\b(please|me|show|find|for|are|there|any|can|you|search|jobs?|openings?|available|roles?|remote|only|hiring|positions?|opportunities|which|what|i am looking|on[ -]?site|hybrid)\b/gi,
+          " ",
+        )
+        .replace(/[?!,]/g, "")
+        .replace(/\s+/g, " ")
+        .trim()
+        .slice(0, 75);
+  if (!candidate && !keyword && !refine)
+    return {
+      topic: "Jobs",
+      awaitingKeyword: true,
+      answer:
+        "Which role or skill should I search for? Try “Python jobs” or attach a resume for a personalized shortlist.",
+    };
+  const mode = /\bremote\b/i.test(q)
+    ? "remote"
+    : /\bhybrid\b/i.test(q)
+      ? "hybrid"
+      : /on[ -]?site/i.test(q)
+        ? "onsite"
+        : refine && !/all (jobs|roles|locations)|clear filters/i.test(q)
+          ? previous?.workMode
+          : undefined;
+  try {
+    const raw = refine
+      ? previous!.allJobs!
+      : await searchPortal(keyword || "", candidate);
+    const normalized = {
+      ...candidate,
+      skills: candidate?.skills ?? [],
+      targetRole: roleFor(candidate?.targetRole || keyword || ""),
+    };
+    const safe = rank(normalized, raw);
+    const allJobs = candidate
+      ? safe.map((x) => x.job)
+      : raw.filter((j) => safe.some((x) => x.job === j));
+    const filtered = allJobs.filter((j) => !mode || j.workMode === mode);
+    const jobs = candidate
+      ? rank(normalized, filtered)
+      : filtered.map((job) => ({
+          job,
+          matched: [],
+          unverified: [],
+          experience: "unknown",
+          group: "search",
+        }));
+    let answer = jobs.length
+      ? candidate
+        ? "I ranked the listings by skills, role and experience. Open a role to check its full requirements."
+        : "Here are the results from Alumnx Jobs for “" + keyword + "”."
+      : mode && raw.length
+        ? "No listings in this shortlist explicitly match that work mode. Say “show all jobs” to remove the filter."
+        : "No matching listings were returned. Try another skill or a broader role.";
+    if (jobs.length && mode)
+      answer = "Showing only " + mode + " listings in this shortlist.";
+    if (jobs.length && /why |explain/i.test(q)) {
+      const first = jobs[0];
+      answer = candidate
+        ? "The top listing has " +
+          first.matched.length +
+          " confirmed skill matches. I also consider the role and experience requirement. Open its card for the evidence."
+        : "These are in the portal’s original search order. Upload a resume for a personal comparison.";
+    }
+    return {
+      topic: "Jobs",
+      answer,
+      profile: candidate,
+      keyword,
+      allJobs,
+      workMode: mode,
+      jobs,
+      missing: !jobs.length,
+    };
+  } catch {
+    return {
+      topic: "Jobs",
+      answer:
+        "I couldn’t reach or verify Alumnx Jobs. You can retry the search or keep asking about programs.",
+      missing: true,
+      retry: true,
+      profile: candidate,
+    };
+  }
+}

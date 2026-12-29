@@ -1,0 +1,492 @@
+.modal .suggestions {
+  margin: 12px 0;
+}
+.modal .suggestions button {
+  font-size: 12px;
+  padding: 7px 11px;
+}
+.modal .nav {
+  margin-top: 6px;
+}
+.modal .primary:disabled,
+.scope button:disabled {
+  opacity: 0.56;
+}
+.dropzone {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  padding: 23px;
+  gap: 4px;
+  background: #f3faf7;
+  border: 1.5px dashed #96ccb9;
+  border-radius: 14px;
+  color: #617371;
+}
+.dropzone b,
+.dropzone svg,
+.manual {
+  color: var(--teal);
+}
+.dropzone b,
+.manual {
+  font-weight: 600;
+}
+.dropzone svg {
+  height: 36px;
+  width: 36px;
+  margin-bottom: 8px;
+}
+.dropzone span {
+  font-size: 12px;
+}
+.dropzone small {
+  margin-top: 10px;
+}
+.dropzone.hover {
+  background: #d7f7ea;
+}
+.manual {
+  margin: auto;
+}
+.joblist {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 12px;
+  white-space: normal;
+}
+.joblist button {
+  color: var(--teal);
+  font-size: 12.5px;
+  font-weight: 560;
+}
+.joblist button svg {
+  width: 16px;
+  height: 16px;
+}
+.jobControls,
+.filters,
+.jobDetails,
+.jobTitle,
+.skills,
+.caption,
+.caption span,
+.jobDetails span,
+.skills span,
+.metrics span,
+.legend,
+.detail,
+.distribution,
+.week {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.jobControls {
+  justify-content: space-between;
+  font-size: 13px;
+}
+.job {
+  background: white;
+  border: 1px solid #dce8e4;
+  padding: 15px;
+  border-radius: 15px;
+  line-height: 1.5;
+}
+.jobTitle {
+  gap: 12px;
+}
+.jobTitle > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.jobTitle a {
+  font-size: 15px;
+  display: inline;
+  font-weight: 700;
+  letter-spacing: -0.3px;
+  color: #1c413c;
+}
+.jobTitle a:hover {
+  color: var(--teal);
+  text-decoration: underline;
+}
+.jobTitle a svg {
+  vertical-align: middle;
+  margin-left: 5px;
+  width: 16px;
+  height: 16px;
+  color: var(--teal);
+}
+.jobTitle button {
+  margin-left: auto;
+  color: #647e79;
+  flex: none;
+  align-self: start;
+}
+.jobTitle button[aria-pressed="true"] {
+  color: var(--teal);
+  background: #e2f7f0;
+}
+.companyLogo {
+  background: #e4f5ef;
+  color: #087965;
+  flex: none;
+  width: 38px;
+  height: 38px;
+  display: grid;
+  place-items: center;
+  font: 800 19px var(--heading);
+  border-radius: 12px;
+}
+.job:nth-of-type(3n + 2) .companyLogo {
+  background: #e5effc;
+  color: #3764a1;
+}
+.job:nth-of-type(3n) .companyLogo {
+  background: #f6eddd;
+  color: #9d6829;
+}
+.jobDetails,
+.skills {
+  margin-top: 12px;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+.jobDetails span {
+  font-size: 12px;
+  color: #556866;
+  gap: 5px;
+}
+.jobDetails span + span {
+  margin-left: 5px;
+}
+.jobDetails svg,
+.skills svg {
+  width: 14px;
+  height: 14px;
+}
+.tag,
+.skills span {
+  background: #f0f3f5;
+  border-radius: 6px;
+  color: #566769;
+  font-weight: 500;
+  padding: 3px 7px;
+  font-size: 12px;
+  gap: 3px;
+}
+.jobDetails .tag,
+.skills .matched {
+  background: #dff6ec;
+  color: #006e58;
+}
+.matchHeader {
+  padding-top: 11px;
+  margin-top: 12px;
+  border-top: 1px solid #e2ebe6;
+  font-size: 12px;
+  font-weight: 600;
+  color: #435b58;
+}
+.skills {
+  margin: 7px 0;
+}
+.joblist .learn {
+  padding: 4px 0;
+  gap: 6px;
+}
+.joblist .showAll {
+  margin: auto;
+}
+.emptySaved {
+  text-align: center;
+  padding: 18px 5px;
+}
+.emptySaved svg {
+  width: 42px;
+  height: 42px;
+  color: var(--teal);
+}
+.saved.modal {
+  width: min(590px, 94vw);
+}
+.filters input,
+.filters select,
+.filters button,
+.filters label {
+  border: 1px solid #dce6e4;
+  border-radius: 10px;
+  font-size: 13px;
+  padding: 10px;
+  color: #3c5653;
+  background: white;
+  outline-color: var(--teal);
+  margin: 0;
+  min-width: 0;
+}
+.filters input {
+  flex: 1;
+}
+.filters label {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 6px;
+}
+.filters label svg {
+  width: 15px;
+  height: 15px;
+}
+.filters label select {
+  border: none;
+  padding: 10px 4px;
+}
+.scope {
+  margin: 0 0 15px;
+}
+.scope select {
+  width: auto;
+  flex: 0 1 auto;
+  max-width: 56%;
+}
+.scope button {
+  margin-left: auto;
+  color: var(--teal);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.scope button svg {
+  width: 16px;
+}
+.modal.analytics {
+  width: min(960px, 96vw);
+  background: #f6faf9;
+}
+.metrics,
+.reports {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 12px;
+}
+.reports {
+  grid-template-columns: 1fr 1fr;
+  margin-top: 12px;
+}
+.panel {
+  background: white;
+  border: 1px solid #deebe5;
+  padding: 17px;
+  border-radius: 15px;
+  min-width: 0;
+}
+.panel h3 {
+  margin: 0 0 12px;
+  font-size: 14px;
+  letter-spacing: -0.25px;
+}
+.panel h3 small {
+  float: right;
+}
+.metrics span {
+  color: #48635e;
+  font-size: 13px;
+  gap: 5px;
+  font-weight: 550;
+}
+.metrics svg,
+.caption svg {
+  width: 15px;
+  height: 15px;
+  color: var(--teal);
+}
+.metrics b {
+  display: block;
+  margin: 7px 0 4px;
+  font: 800 26px var(--heading);
+  letter-spacing: -0.6px;
+}
+.metrics .currency {
+  font-size: 22px;
+  overflow-wrap: anywhere;
+}
+.metrics small,
+.caption,
+.detail {
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--dim);
+}
+.week {
+  justify-content: space-around;
+  align-items: end;
+  height: 110px;
+}
+.week > div {
+  display: grid;
+  gap: 5px;
+  justify-items: center;
+  font-size: 11px;
+}
+.week i {
+  background: #32ad94;
+  width: 20px;
+  border-radius: 5px;
+}
+.distribution {
+  justify-content: space-around;
+  padding: 6px 0;
+}
+.donut {
+  width: 94px;
+  height: 94px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+}
+.donut b {
+  background: white;
+  padding: 16px;
+  display: grid;
+  place-items: center;
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
+  font-size: 20px;
+}
+.legend {
+  font-size: 12px;
+  margin: 8px 0;
+  min-width: 125px;
+}
+.legend strong {
+  margin-left: auto;
+}
+.legend i {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #108570;
+}
+.l1 i {
+  background: #e7af51;
+}
+.l2 i {
+  background: #de775e;
+}
+.caption {
+  justify-content: space-between;
+  padding: 16px 4px;
+}
+.caption span {
+  gap: 5px;
+}
+.track summary {
+  font-size: 13px;
+  font-weight: 550;
+  width: 100%;
+  padding: 10px 0;
+}
+.track summary small {
+  margin-left: auto;
+  white-space: nowrap;
+}
+.track summary svg {
+  width: 14px;
+}
+.track details[open] summary svg {
+  transform: rotate(90deg);
+}
+.track details {
+  border-top: 1px solid var(--edge);
+}
+.track details:last-child summary {
+  padding-bottom: 0;
+}
+.detail {
+  display: grid;
+  grid-template-columns: 1.2fr 1fr 1fr 1fr;
+  padding: 8px 0 8px 18px;
+}
+.staff summary {
+  padding: 14px 0 0;
+  color: var(--teal);
+  font-weight: 500;
+}
+@media (max-width: 760px) {
+  .metrics {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .reports {
+    grid-template-columns: 1fr;
+  }
+  .caption,
+  .filters.scope {
+    flex-wrap: wrap;
+  }
+  .scope select:first-child {
+    width: 100%;
+    max-width: none;
+  }
+  .modal.analytics {
+    padding: 15px;
+  }
+  .metrics,
+  .reports {
+    gap: 8px;
+  }
+  .metrics b,
+  .metrics .currency {
+    font-size: 19px;
+  }
+  .panel {
+    padding: 12px;
+  }
+  .detail {
+    grid-template-columns: 1fr 1fr;
+    gap: 0;
+  }
+  .job {
+    padding: 11px;
+  }
+  .jobTitle {
+    gap: 7px;
+  }
+  .jobTitle a {
+    font-size: 13px;
+  }
+  .companyLogo {
+    height: 29px;
+    width: 29px;
+    font-size: 15px;
+    border-radius: 8px;
+  }
+  .jobDetails span + span {
+    margin-left: 0;
+  }
+  .jobTitle button {
+    padding: 4px;
+  }
+  .metrics span {
+    font-size: 12px;
+  }
+  .filters input,
+  .filters select {
+    font-size: 12px;
+  }
+  .filters label svg {
+    display: none;
+  }
+  .filters label select {
+    padding: 10px 0;
+  }
+  .bubble:has(.joblist) {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+  }
+  .reply:has(.joblist) > img {
+    display: none;
+  }
+}

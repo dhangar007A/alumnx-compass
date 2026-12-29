@@ -1,0 +1,1001 @@
+import React, { useEffect, useRef, useState } from "react";
+import { createRoot } from "react-dom/client";
+import {
+  ArrowUpRight,
+  Bookmark,
+  BookmarkCheck,
+  ExternalLink,
+  CheckCheck,
+  CloudUpload,
+  CircleDot,
+  BookOpen,
+  BriefcaseBusiness,
+  ChartNoAxesCombined,
+  ChevronDown,
+  CircleUserRound,
+  ClipboardCheck,
+  Copy,
+  Menu,
+  MessageCircle,
+  MessagesSquare,
+  MoreHorizontal,
+  Paperclip,
+  Plus,
+  Search,
+  Send,
+  ShieldCheck,
+  Smile,
+  Meh,
+  Frown,
+  Trash2,
+  X,
+  Zap,
+  PanelLeft,
+  Globe,
+  RefreshCw,
+  Check,
+  CircleHelp,
+} from "lucide-react";
+import {
+  kbUrl,
+  type Candidate,
+  type Thread,
+  type Turn,
+  type Rating,
+  type Meter,
+  type Result,
+} from "../shared.mts";
+import "@fontsource-variable/inter";
+import "@fontsource-variable/manrope";
+import Welcome from "./Welcome";
+import Analytics, { type Report, totals, ratings } from "./Analytics";
+import { JobCards, JobCard } from "./Jobs";
+import "./style.css";
+import "./panels.css";
+
+type Data = {
+  threads: Thread[];
+  gemini: boolean;
+  jobs: boolean;
+  staff: boolean;
+  saved: string[];
+};
+
+async function api<T>(
+  url: string,
+  method = "GET",
+  body?: unknown,
+  token?: string,
+): Promise<T> {
+  const file = body instanceof FormData;
+  const r = await fetch("/api/" + url, {
+    method,
+    headers: {
+      ...(file || !body ? {} : { "Content-Type": "application/json" }),
+      ...(token ? { Authorization: "Bearer " + token } : {}),
+    },
+    body: file ? body : JSON.stringify(body),
+  });
+  const result = await r
+    .json()
+    .catch(() => ({ error: "Cannot reach Compass. Please try again." }));
+  if (!r.ok) throw Error(result.error || "Something went wrong.");
+  return result;
+}
+const time = (date: string) =>
+  new Date(date).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+const followUps = (turn: Turn) => {
+  if (turn.topic === "Jobs")
+    return turn.jobs?.length
+      ? [turn.workMode ? "Show all jobs" : "Remote only", "Why this job?"]
+      : turn.retry
+        ? []
+        : turn.workMode
+          ? ["Show all jobs"]
+          : ["Find Python jobs", "Find React jobs"];
+  if (turn.topic === "Pricing")
+    return ["Is placement guaranteed?", "When is the next cohort?"];
+  if (turn.topic === "Careers")
+    return ["What will I build?", "Find AI engineer jobs"];
+  if (turn.sources?.some((s) => s.id === "curriculum"))
+    return ["Compare Accelerator plans", "What does an FDE do?"];
+  if (turn.topic === "Programs")
+    return [
+      "Compare the two plans",
+      "Who teaches the courses?",
+      "What will I learn?",
+    ];
+  return ["Explore programs", "Find Python jobs"];
+};
+function App() {
+  const [data, setData] = useState<Data>({
+    threads: [],
+    gemini: false,
+    jobs: false,
+    staff: false,
+    saved: [],
+  });
+  const [active, setActive] = useState<string>(""),
+    [draft, setDraft] = useState(""),
+    [filter, setFilter] = useState("");
+  const [drawer, setDrawer] = useState(false),
+    [collapsed, setCollapsed] = useState(false);
+  const [loading, setLoading] = useState(true),
+    [pending, setPending] = useState(""),
+    [error, setError] = useState("");
+  const [modal, setModal] = useState(""),
+    [preview, setPreview] = useState<Candidate>(),
+    [upload, setUpload] = useState(false);
+  const [staff, setStaff] = useState<Report[]>(),
+    [meter, setMeter] = useState<Meter[]>([]);
+  const file = useRef<HTMLInputElement>(null),
+    input = useRef<HTMLTextAreaElement>(null),
+    bottom = useRef<HTMLDivElement>(null);
+  const current = data.threads.find((t) => t.id === active);
+  const turns = current?.turns || [];
+  const busy = !!pending || loading || upload;
+  const meters = turns.flatMap((t) => t.meter || []);
+  const visible = data.threads.filter((t) =>
+    (t.title + " " + t.turns.map((m) => m.question).join(" "))
+      .toLowerCase()
+      .includes(filter.toLowerCase()),
+  );
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [marking, setMarking] = useState(false);
+  const [jobQuery, setJobQuery] = useState("");
+  const [drag, setDrag] = useState(false);
+  const saved = new Set(data.saved);
+  const library = new Map<string, Result>();
+  for (const t of data.threads)
+    for (const m of t.turns)
+      for (const item of m.jobs ?? [])
+        if (saved.has(item.job.url) && !library.has(item.job.url))
+          library.set(item.job.url, item);
+  async function bookmark(url: string) {
+    if (marking) return;
+    setMarking(true);
+    try {
+      const urls = await api<string[]>("bookmarks", "PUT", {
+        url,
+        saved: !saved.has(url),
+      });
+      setData((d) => ({ ...d, saved: urls }));
+    } catch (e) {
+      setError((e as Error).message);
+      setModal("");
+    } finally {
+      setMarking(false);
+    }
+  }
+  useEffect(() => {
+    const target = dialog.current;
+    if (modal && target && !target.open) target.showModal();
+    if (modal) {
+      setDrawer(false);
+      setDrag(false);
+    }
+    if (modal === "jobs") setJobQuery("");
+    if (modal === "search") setFilter("");
+    if (modal !== "analytics") setStaff(undefined);
+  }, [modal]);
+  function choose(id: string) {
+    setActive(id);
+    localStorage.setItem("thread", id);
+    setDraft("");
+    setError("");
+    setDrawer(false);
+    setModal("");
+    setFilter("");
+    if (!id) input.current?.focus();
+  }
+  useEffect(() => {
+    api<Data>("threads")
+      .then((d) => {
+        setData(d);
+        setActive(localStorage.getItem("thread") || "");
+      })
+      .catch((e) => setError(e.message))
+      .finally(() => setLoading(false));
+  }, []);
+  useEffect(() => {
+    const last = bottom.current?.parentElement?.querySelectorAll(".reply");
+    const newest = last?.[last.length - 1];
+    if (
+      !pending &&
+      newest &&
+      newest.clientHeight >
+        (newest.parentElement?.parentElement?.clientHeight || 0) * 0.7
+    ) {
+      newest.scrollIntoView({ block: "start" });
+    } else bottom.current?.scrollIntoView({ block: "end" });
+  }, [active, turns.length, pending]);
+  useEffect(() => {
+    if (input.current) {
+      input.current.style.height = "auto";
+      input.current.style.height = input.current.scrollHeight + "px";
+    }
+  }, [draft]);
+  useEffect(() => {
+    function escape(e: KeyboardEvent) {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setModal("search");
+      }
+      if (e.key === "Escape") {
+        setModal("");
+        setDrawer(false);
+      }
+    }
+    window.addEventListener("keydown", escape);
+    return () => window.removeEventListener("keydown", escape);
+  }, []);
+  function save(t: Thread) {
+    setData((d) => ({
+      ...d,
+      threads: [t, ...d.threads.filter((row) => row.id !== t.id)],
+    }));
+  }
+  async function send(text: string, candidate?: Candidate) {
+    const q = text.trim();
+    if (!q || busy) return;
+    setDraft("");
+    setError("");
+    setModal("");
+    setPreview(undefined);
+    setPending(q);
+    const threadId = current?.id || crypto.randomUUID();
+    try {
+      const row = await api<Thread>("turns", "POST", {
+        id: crypto.randomUUID(),
+        threadId,
+        question: q,
+        candidate,
+      });
+      save(row);
+      setActive(threadId);
+      localStorage.setItem("thread", threadId);
+    } catch (e) {
+      setError((e as Error).message);
+      setDraft(q);
+      if (candidate) {
+        setPreview(candidate);
+        setModal("profile");
+      }
+    } finally {
+      setPending("");
+      input.current?.focus();
+    }
+  }
+  async function rate(id: string, rating: Rating) {
+    try {
+      save(
+        await api<Thread>("feedback", "PUT", { threadId: active, id, rating }),
+      );
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }
+  async function remove() {
+    try {
+      const { saved } = await api<{ saved: string[] }>(
+        "threads/" + active,
+        "DELETE",
+      );
+      setData((d) => ({
+        ...d,
+        saved,
+        threads: d.threads.filter((t) => t.id !== active),
+      }));
+      choose("");
+    } catch (e) {
+      setModal("");
+      setError((e as Error).message);
+    }
+  }
+  async function attach(f?: File) {
+    if (!f || busy) return;
+    setError("");
+    setUpload(true);
+    const form = new FormData();
+    form.append("resume", f);
+    try {
+      setPreview(await api<Candidate>("preview", "POST", form));
+      setModal("profile");
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setUpload(false);
+    }
+  }
+  function usage(items: Meter[]) {
+    setMeter(items);
+    setModal("usage");
+  }
+  function report() {
+    setStaff(undefined);
+    setModal("analytics");
+    setDrawer(false);
+  }
+  const dialogs: Record<string, string> = {
+    analytics: "Analytics",
+    profile: "Review your profile",
+    usage: "Token usage",
+    delete: "Delete this chat?",
+    about: "About Compass",
+    search: "Search chats",
+    saved: "Saved jobs",
+    jobs: "Find jobs",
+    upload: "Review my resume",
+  };
+  return (
+    <div
+      className={
+        "app " + (drawer ? "drawer " : "") + (collapsed ? "collapsed" : "")
+      }
+    >
+      {drawer && (
+        <button
+          aria-label="Close sidebar"
+          className="cover"
+          onClick={() => setDrawer(false)}
+        />
+      )}
+      <aside>
+        <div className="brand">
+          <img src="/compass.svg" alt="" />
+          Alumnx <span>Compass</span>
+          <button
+            className="mobile"
+            aria-label="Close"
+            onClick={() => setDrawer(false)}
+          >
+            <X />
+          </button>
+        </div>
+        <button
+          className="primary new"
+          disabled={busy}
+          onClick={() => choose("")}
+        >
+          <Plus />
+          New chat
+        </button>
+        <button className="nav" onClick={() => setModal("search")}>
+          <Search />
+          Search chats <kbd>Ctrl K</kbd>
+        </button>
+        <button className="nav" onClick={() => setModal("saved")}>
+          <Bookmark />
+          Saved jobs {!!library.size && <b className="count">{library.size}</b>}
+        </button>
+        <button className="nav" onClick={report}>
+          <ChartNoAxesCombined />
+          Analytics
+        </button>
+        <div className="separator" />
+        <span className="label">Recent chats</span>
+        <div className="history">
+          {data.threads.map((t) => (
+            <button
+              disabled={busy}
+              key={t.id}
+              className={"nav " + (active === t.id ? "selected" : "")}
+              onClick={() => choose(t.id)}
+            >
+              <MessageCircle />
+              <span>{t.title}</span>
+            </button>
+          ))}
+          {!data.threads.length && !loading && (
+            <div className="blank">
+              <MessagesSquare size={26} />
+              <b>No chats yet</b>
+              <p>Your conversations will appear here.</p>
+            </div>
+          )}
+        </div>
+        <span className="label">Resources</span>
+        <a className="nav" href={kbUrl} target="_blank" rel="noreferrer">
+          <BookOpen />
+          Knowledge base
+          <ArrowUpRight />
+        </a>
+        <a
+          className="nav"
+          href="https://alumnx.com/jobs"
+          target="_blank"
+          rel="noreferrer"
+        >
+          <BriefcaseBusiness />
+          Alumnx Jobs
+          <ArrowUpRight />
+        </a>
+        <div className="account">
+          <div className="avatar">
+            <CircleUserRound />
+          </div>
+          <div>
+            <b>Guest user</b>
+            <small>Private workspace</small>
+          </div>
+          <button aria-label="About Compass" onClick={() => setModal("about")}>
+            <CircleHelp />
+          </button>
+        </div>
+      </aside>
+      <main className={!turns.length && !pending ? "start" : ""}>
+        <header>
+          <button
+            className="toggle"
+            aria-label="Toggle sidebar"
+            onClick={() =>
+              window.innerWidth <= 800
+                ? setDrawer(!drawer)
+                : setCollapsed(!collapsed)
+            }
+          >
+            <PanelLeft className="desktop" />
+            <Menu className="mobile" />
+          </button>
+          <div className="identity">
+            <img src="/compass.svg" alt="" />
+            <div>
+              <b>Compass AI</b>
+              <small>
+                <i />
+                {loading
+                  ? "Connecting"
+                  : data.gemini
+                    ? "Gemini enabled"
+                    : "Knowledge base ready"}
+              </small>
+            </div>
+          </div>
+          <div className="actions">
+            <button className="pill" onClick={() => usage(meters)}>
+              <Zap /> {totals(meters).tokens.toLocaleString()} tokens{" "}
+              <ChevronDown />
+            </button>
+            <button aria-label="Chat options" onClick={() => setModal("about")}>
+              <MoreHorizontal />
+            </button>
+          </div>
+        </header>
+        <section className="feed" aria-label="Conversation" aria-live="polite">
+          {!turns.length && !pending ? (
+            <Welcome busy={busy} send={send} open={setModal} />
+          ) : (
+            <div className="timeline">
+              {turns.map((t, i) => (
+                <React.Fragment key={t.id}>
+                  <div className="bubble mine">
+                    {t.question}
+                    <time>
+                      {time(t.created)} <CheckCheck />
+                    </time>
+                  </div>
+                  <div className="reply">
+                    <img src="/compass.svg" alt="Compass" />
+                    <div className="bubble">
+                      <div className="answer">{t.answer}</div>
+                      {!!t.sources?.length && (
+                        <details className="sources">
+                          <summary>
+                            <BookOpen /> {t.sources.length}{" "}
+                            {t.sources.length === 1 ? "source" : "sources"}{" "}
+                            <ChevronDown />
+                          </summary>
+                          {t.sources.map((s) => (
+                            <div key={s.id}>
+                              <b>
+                                {s.heading} · p. {s.page}
+                              </b>
+                              {s.excerpt && <p>{s.excerpt}</p>}
+                            </div>
+                          ))}
+                          <a href={kbUrl} target="_blank" rel="noreferrer">
+                            Open Alumnx knowledge base <ExternalLink />
+                          </a>
+                        </details>
+                      )}
+                      {!!t.jobs?.length && (
+                        <JobCards
+                          turn={t}
+                          saved={saved}
+                          toggle={bookmark}
+                          edit={(c) => {
+                            setPreview(c);
+                            setModal("profile");
+                          }}
+                          learn={(skill) =>
+                            send(
+                              "Where can I learn " +
+                                skill +
+                                " in the Accelerator curriculum?",
+                            )
+                          }
+                        />
+                      )}
+                      {t.retry && (
+                        <button
+                          className="retry"
+                          disabled={busy}
+                          onClick={() => send(t.question, t.profile)}
+                        >
+                          <RefreshCw />
+                          Retry search
+                        </button>
+                      )}
+                      <div className="meta">
+                        <button onClick={() => usage(t.meter || [])}>
+                          <Zap />
+                          {totals(t.meter || []).tokens} tokens
+                        </button>
+                        <time>{time(t.created)}</time>
+                      </div>
+                    </div>
+                  </div>
+                  <div className="feedback">
+                    {[Smile, Meh, Frown].map((Icon, i) => (
+                      <button
+                        key={i}
+                        disabled={busy}
+                        title={ratings[i]}
+                        aria-label={ratings[i]}
+                        aria-pressed={t.rating === ratings[i]}
+                        onClick={() => rate(t.id, ratings[i])}
+                      >
+                        <Icon />
+                      </button>
+                    ))}
+                    <CopyButton text={t.answer} />
+                    {t.rating && <small>{t.rating}</small>}
+                  </div>
+                  {i === turns.length - 1 && !pending && (
+                    <div className="follow">
+                      {followUps(t).map((q) => (
+                        <button key={q} disabled={busy} onClick={() => send(q)}>
+                          {q}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </React.Fragment>
+              ))}
+              {pending && (
+                <>
+                  <div className="bubble mine">{pending}</div>
+                  <div className="reply">
+                    <img src="/compass.svg" alt="" />
+                    <div className="bubble thinking">
+                      Checking{" "}
+                      {/\b(job|jobs|resume|roles)\b/i.test(pending)
+                        ? "Alumnx Jobs"
+                        : "your question"}
+                      …
+                    </div>
+                  </div>
+                </>
+              )}
+              <div ref={bottom} />
+            </div>
+          )}
+        </section>
+        <footer>
+          {error && (
+            <div role="alert">
+              {error}
+              <button aria-label="Dismiss" onClick={() => setError("")}>
+                <X />
+              </button>
+            </div>
+          )}
+          <input
+            hidden
+            type="file"
+            ref={file}
+            accept=".pdf,.docx,.doc"
+            onChange={(e) => {
+              attach(e.target.files?.[0]);
+              e.target.value = "";
+            }}
+          />
+          <form
+            className="composer"
+            onSubmit={(e) => {
+              e.preventDefault();
+              send(draft);
+            }}
+          >
+            <button
+              type="button"
+              aria-label="Attach resume"
+              title="Attach resume"
+              disabled={busy}
+              onClick={() => setModal("upload")}
+            >
+              <Paperclip />
+            </button>
+            <textarea
+              rows={1}
+              aria-label="Message Compass"
+              ref={input}
+              placeholder={upload ? "Reading your resume…" : "Message Compass…"}
+              value={draft}
+              maxLength={1500}
+              onChange={(e) => setDraft(e.target.value)}
+              onKeyDown={(e) => {
+                if (
+                  e.key === "Enter" &&
+                  !e.shiftKey &&
+                  !e.nativeEvent.isComposing
+                ) {
+                  e.preventDefault();
+                  send(draft);
+                }
+              }}
+            />
+            <button
+              className="send"
+              aria-label="Send message"
+              disabled={busy || !draft.trim()}
+            >
+              <Send />
+            </button>
+          </form>
+          <div className="footnote">
+            <ShieldCheck /> History is linked to this browser. Verify important
+            details.
+          </div>
+        </footer>
+      </main>
+      {modal && (
+        <dialog
+          ref={dialog}
+          aria-label={dialogs[modal]}
+          onCancel={() => setModal("")}
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) {
+              const b = e.currentTarget.getBoundingClientRect();
+              if (
+                e.clientX < b.left ||
+                e.clientX > b.right ||
+                e.clientY < b.top ||
+                e.clientY > b.bottom
+              )
+                setModal("");
+            }
+          }}
+          className={"modal " + modal}
+        >
+          <div className="heading">
+            <h2>
+              {staff && modal === "analytics"
+                ? "Staff analytics"
+                : dialogs[modal]}
+            </h2>
+            <button aria-label="Close dialog" onClick={() => setModal("")}>
+              <X />
+            </button>
+          </div>
+          {modal === "profile" && preview && (
+            <ProfileForm
+              candidate={preview}
+              submit={(c) =>
+                send(
+                  "Match my resume to " + (c.targetRole || "open") + " jobs",
+                  c,
+                )
+              }
+            />
+          )}
+          {modal === "analytics" && (
+            <Analytics
+              rows={staff || data.threads}
+              staff={!!staff}
+              showStaff={data.staff}
+              login={async (token) =>
+                setStaff(await api<Report[]>("staff", "GET", undefined, token))
+              }
+            />
+          )}
+          {modal === "saved" && (
+            <div className="joblist">
+              {!library.size ? (
+                <div className="emptySaved">
+                  <BookmarkCheck />
+                  <h3>Keep a shortlist</h3>
+                  <p>
+                    Use the bookmark on a job to save it with its conversation.
+                  </p>
+                  <button className="primary" onClick={() => setModal("jobs")}>
+                    Find jobs
+                  </button>
+                </div>
+              ) : (
+                <>
+                  <p>
+                    Saved with your chats. Deleting the last chat containing a
+                    job removes it here too.
+                  </p>
+                  {data.saved.map(
+                    (url) =>
+                      library.has(url) && (
+                        <JobCard
+                          item={library.get(url)!}
+                          key={url}
+                          saved={saved}
+                          toggle={bookmark}
+                        />
+                      ),
+                  )}
+                </>
+              )}
+            </div>
+          )}
+          {modal === "usage" && <Usage items={meter} />}
+          {modal === "search" && (
+            <>
+              <input
+                autoFocus
+                value={filter}
+                placeholder="Search your conversations"
+                onChange={(e) => setFilter(e.target.value)}
+              />
+              {visible.map((t) => (
+                <button
+                  disabled={busy}
+                  className="nav"
+                  key={t.id}
+                  onClick={() => choose(t.id)}
+                >
+                  <MessageCircle />
+                  <span>{t.title}</span>
+                </button>
+              ))}
+              {!visible.length && <p>No conversations found.</p>}
+            </>
+          )}
+          {modal === "jobs" && (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                send(
+                  "Find jobs for " +
+                    new FormData(e.currentTarget).get("keyword"),
+                );
+              }}
+            >
+              <p>
+                {data.jobs
+                  ? "Search Alumnx Jobs by title or skill."
+                  : "Job search is unavailable until the server has an Alumnx MCP URL."}
+              </p>
+              <input
+                autoFocus
+                required
+                pattern=".*\S.*"
+                maxLength={60}
+                value={jobQuery}
+                onChange={(e) => setJobQuery(e.target.value)}
+                name="keyword"
+                aria-label="Role or skill"
+                placeholder="e.g. Python developer"
+              />
+              <div className="suggestions">
+                {["Python", "AI engineer", "React", "Data analyst"].map((s) => (
+                  <button type="button" key={s} onClick={() => setJobQuery(s)}>
+                    {s}
+                  </button>
+                ))}
+              </div>
+              <button
+                className="primary"
+                disabled={busy || !jobQuery.trim() || !data.jobs}
+              >
+                <Search />
+                Search jobs
+              </button>
+            </form>
+          )}
+          {modal === "upload" && (
+            <>
+              <button
+                className={"dropzone " + (drag ? "hover" : "")}
+                disabled={busy}
+                onClick={() => {
+                  setModal("");
+                  file.current?.click();
+                }}
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  setDrag(true);
+                }}
+                onDragLeave={() => setDrag(false)}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  setModal("");
+                  attach(e.dataTransfer.files[0]);
+                }}
+              >
+                <CloudUpload />
+                <b>Choose resume</b>
+                <span>or drop a file here</span>
+                <small>PDF, DOCX or DOC · Up to 5 MB</small>
+              </button>
+              <p>
+                Use your own or a fictional resume. We discard the file after
+                reading it. You can edit the extracted details before sending
+                them to Alumnx Jobs.
+              </p>
+              <button
+                className="manual"
+                onClick={() => {
+                  setPreview({ skills: [] });
+                  setModal("profile");
+                }}
+              >
+                <CircleDot />
+                Enter skills manually
+              </button>
+            </>
+          )}
+          {modal === "about" && (
+            <>
+              <p>
+                Compass uses the Alumnx overview for course information and
+                Alumnx Jobs for listings. Your chat history is linked to this
+                browser. Avoid sharing confidential information.
+              </p>
+              <div className="record">
+                <BookOpen />
+                Knowledge search <b>Local</b>
+              </div>
+              <div className="record">
+                <Globe />
+                Alumnx Jobs <b>{data.jobs ? "Configured" : "Not configured"}</b>
+              </div>
+              <div className="record">
+                <Zap />
+                Gemini <b>{data.gemini ? "Configured" : "No key"}</b>
+              </div>
+              {current && (
+                <button
+                  className="danger"
+                  disabled={busy}
+                  onClick={() => setModal("delete")}
+                >
+                  <Trash2 />
+                  Delete this chat
+                </button>
+              )}
+            </>
+          )}
+          {modal === "delete" && (
+            <>
+              <p>
+                This permanently removes this conversation, its saved profile
+                and ratings.
+              </p>
+              <button className="danger" onClick={remove}>
+                Delete chat
+              </button>
+            </>
+          )}
+        </dialog>
+      )}
+    </div>
+  );
+}
+function CopyButton({ text }: { text: string }) {
+  const [ok, set] = useState(false);
+  return (
+    <button
+      title="Copy answer"
+      aria-label="Copy answer"
+      onClick={async () => {
+        await navigator.clipboard.writeText(text);
+        set(true);
+        setTimeout(() => set(false), 1600);
+      }}
+    >
+      {ok ? <Check /> : <Copy />}
+    </button>
+  );
+}
+function ProfileForm({
+  candidate,
+  submit,
+}: {
+  candidate: Candidate;
+  submit: (c: Candidate) => void;
+}) {
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        const form = new FormData(e.currentTarget),
+          get = (k: string) => String(form.get(k) || "").trim();
+        submit({
+          skills: get("skills")
+            .split(",")
+            .map((s) => s.trim())
+            .filter(Boolean),
+          targetRole: get("role"),
+          education: get("education"),
+          years: get("years") ? Number(get("years")) : undefined,
+        });
+      }}
+    >
+      <p>
+        Correct any missing information. Only the fields below will be sent to
+        Alumnx Jobs and saved with this chat. Leave out personal contact
+        details.
+      </p>
+      <label>
+        Skills, separated by commas
+        <textarea
+          name="skills"
+          required
+          maxLength={900}
+          defaultValue={candidate.skills.join(", ")}
+          placeholder="Python, SQL, React"
+        />
+      </label>
+      <label>
+        Target role
+        <input name="role" maxLength={80} defaultValue={candidate.targetRole} />
+      </label>
+      <label>
+        Qualifications
+        <input
+          name="education"
+          maxLength={100}
+          defaultValue={candidate.education}
+        />
+      </label>
+      <label>
+        Years of experience
+        <input
+          type="number"
+          min="0"
+          max="70"
+          step="0.1"
+          name="years"
+          defaultValue={candidate.years}
+        />
+      </label>
+      <button className="primary">
+        <ClipboardCheck />
+        Confirm and search jobs
+      </button>
+    </form>
+  );
+}
+function Usage({ items }: { items: Meter[] }) {
+  const { tokens, cost } = totals(items);
+  return (
+    <>
+      <p>
+        {tokens.toLocaleString()} tokens · {cost} estimated
+      </p>
+      {!items.length && (
+        <p>
+          Local retrieval and job searches use no Gemini tokens. Portal
+          processing costs are unavailable.
+        </p>
+      )}
+      {items.map((item, i) => (
+        <div className="usageItem" key={i}>
+          <b>{item.stage}</b>
+          <small>{item.model}</small>
+          <p>
+            {item.input} input · {item.output} output · {item.thinking} thinking
+            · {item.nano === null ? "Cost unknown" : totals([item]).cost}
+          </p>
+        </div>
+      ))}
+    </>
+  );
+}
+createRoot(document.getElementById("root")!).render(<App />);
