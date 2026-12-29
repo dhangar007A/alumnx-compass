@@ -1,3 +1,12 @@
+export function medianDuration(turns: { duration?: number }[]) {
+  const values = turns
+    .flatMap(({ duration }) => (duration == null ? [] : [duration]))
+    .sort((a, b) => a - b);
+  if (!values.length) return undefined;
+  const mid = Math.floor(values.length / 2);
+  return values.length % 2 ? values[mid] : (values[mid - 1] + values[mid]) / 2;
+}
+
 /** Standard text requests through generateContent. Prices in USD per million tokens. */
 export type Rates = {
   model: string;

@@ -1,14 +1,14 @@
 # Alumnx Compass
 
-A career assistant for learners comparing Alumnx programs and searching for jobs. Ask a question, check the supporting source, then use a reviewed skills profile to find openings and save a shortlist.
+Alumnx Compass is an independent personal project for learners comparing Alumnx programs and searching for jobs. Ask a question, check the supporting source, then use a reviewed skills profile to find openings and save a shortlist.
 
 ![Compass home screen with chat history, program guidance, job search and resume review](docs/compass.png)
 
-[Architecture proposal](ARCHITECTURE.md) · [System diagram](output/pdf/Alumnx-Compass-Architecture.pdf) · [Evaluation and demo guide](eval/README.md)
+[Architecture](ARCHITECTURE.md) · [System diagram](output/pdf/Alumnx-Compass-Architecture.pdf) · [Evaluation and observability](eval/README.md)
 
 ## Run locally
 
-Use Node.js 22.12 or a later 22.x release and npm. A clean checkout includes 23 short program notes. No account, source PDF or API key is required for local program questions.
+Use Node.js 22.12 or a later 22.x release and npm. A clean checkout includes 21 short program notes. No account, source PDF or API key is required for local program questions.
 
 ```sh
 npm ci
@@ -36,7 +36,7 @@ Copy `.env.example` to `.env` if you do not have one. Set only the variables you
 | `STAFF_TOKEN` | Optional long random secret for the cross-session analytics view. By default the dashboard covers the current browser only. |
 | `HOST`, `PORT` | Default to `127.0.0.1` and `4173`. |
 
-### Optional full knowledge index
+### Optional local knowledge index
 
 For a more detailed index, export the [Alumnx overview](https://docs.google.com/document/d/12lz4L7rbOod86ouZ_ir5pd_uwySbnuw6uUKwNaZcd84/edit?usp=sharing) as `Copy of Alumnx-AI-Labs-Overview.pdf` in the project root. The indexer expects the original 17-page layout. Check the headings and pricing table in `eval/snapshot.py` if the document changes.
 
@@ -45,7 +45,7 @@ python -m pip install PyMuPDF
 npm run knowledge
 ```
 
-Restart the app. The server prefers `private/knowledge.json` when present. Set `COMPASS_INDEX=bundled` to force the built-in summaries. Source previews are short summaries with page references to the original overview.
+Restart the app. The server prefers `private/knowledge.json` when present. An optional `private/faq.json` can supply instance-specific answers. Only include information safe for users to read. Set `COMPASS_INDEX=bundled` to force the built-in summaries. Source previews are short summaries with page references to the original overview.
 
 ## Data handling
 
@@ -54,10 +54,13 @@ Restart the app. The server prefers `private/knowledge.json` when present. Set `
 - Alumnx receives the keyword or confirmed profile. The only MCP operations are `search_jobs_by_keyword` and `search_jobs_by_resume`. Users open the original links to apply themselves.
 - When enabled, Gemini receives relevant program passages, the question and recent context. Avoid personal or confidential information. The analytics export omits message text, files and profile details. Costs use configured list prices and may be partial.
 
-## Verify
+## Evaluation and observability
+
+Run the offline retrieval benchmark to compare BM25 with and without aliases. The [evaluation guide](eval/README.md) includes measured results, limitations and reproduction steps. In the app, **Analytics** tracks server response times, unanswered questions, ratings, model tokens and estimated spend.
 
 ```sh
 npm run build
+npm run eval
 npm test
 npm run test:ui
 ```
@@ -68,4 +71,4 @@ The build runs strict TypeScript checks. The Node tests exercise routing, rankin
 
 Use one Node service that allows child processes. Build with `npm ci --include=dev && npm run build` and start with `npm start`. Set `NODE_ENV=production`, `HOST=0.0.0.0`, the assigned port and a durable `DATABASE_URL`. Serve over HTTPS for secure cookies. Use `GET /api/health` to verify database connectivity.
 
-The current implementation serializes changes to a chat within one process and limits each chat to 100 turns. Before public access, verify the live Gemini model and tariffs, set provider spending limits, test the hosted database and restrict staff access. The [proposal](ARCHITECTURE.md) covers further controls for scaling.
+The current implementation serializes changes to a chat within one process and limits each chat to 100 turns. Before public access, verify the live Gemini model and tariffs, set provider spending limits, test the hosted database and restrict staff access. See the [architecture](ARCHITECTURE.md) for concurrency limits and data boundaries.

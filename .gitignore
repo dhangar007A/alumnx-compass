@@ -1,6 +1,6 @@
 # Local source documents and private configuration
 /*.pdf
-docs/architecture-form.md
+docs/*-form.md
 .env
 .env.*
 !.env.example

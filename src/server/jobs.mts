@@ -126,7 +126,7 @@ export function searchIntent(q: string, previous?: Turn) {
     /\b(jobs?|openings?|vacancies|internships?|positions?|roles?|hiring|opportunities)\b/i.test(
       q,
     ) &&
-    !/guarantee|placement|talent hunt|difference|mean\b|curriculum|career advice|portal|interview prep|hiring managers?|referral|\bvs\.?\b|versus/i.test(
+    !/guarantee|placement|difference|mean\b|curriculum|career advice|portal|interview prep|hiring managers?|referral|\bvs\.?\b|versus/i.test(
       q,
     ) &&
     (!/\b(what|which|why|how|explain|compare|learn|become|describe)\b/i.test(

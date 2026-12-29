@@ -1,6 +1,6 @@
 import type { Section } from "../domain/retrieval.mts";
 
-// Concise factual notes keyed to the 17-page Alumnx overview supplied for the hunt.
+// Concise factual notes keyed to the Alumnx overview.
 // These notes also give a clean checkout a retrieval index without redistributing the PDF.
 const notes: [string, number, string, string][] = [
   [
@@ -128,18 +128,6 @@ const notes: [string, number, string, string][] = [
     15,
     "More alumni stories",
     "Ramu Nukavarapu joined GlobalData as a Python developer. Saathvik Sheerla qualified for GATE.",
-  ],
-  [
-    "hunt",
-    16,
-    "FDE Talent Hunt",
-    "Solo participants build an AI agent. The top two receive a paid two-month internship. Places three through five receive a personal referral. The top ten get interview calls. Final submission closes 3 January 2027 at 23:59:59 IST.",
-  ],
-  [
-    "deliverables",
-    17,
-    "Talent Hunt deliverables",
-    "Provide the deployed app, a GitHub repository accessible to reviewers and a two to three minute video anyone with the link can view. Invite the organizers as collaborators if the repository is private.",
   ],
 ];
 export const overview: Section[] = notes.map(([id, page, heading, text]) => ({

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { medianDuration } from "../domain/usage.mts";
 import {
   Activity,
   MessagesSquare,
@@ -136,12 +137,7 @@ export default function Analytics({
   const turns = scoped.flatMap((r) => r.turns);
   const meters = turns.flatMap((t) => t.meter || []),
     usage = totals(meters);
-  const latency = turns
-    .flatMap((t) => (t.duration == null ? [] : [t.duration]))
-    .sort((a, b) => a - b);
-  const med = latency.length
-    ? latency[Math.floor(latency.length / 2)]
-    : undefined;
+  const med = medianDuration(turns);
   const groups = Array.from(new Set(turns.map((t) => t.topic)), (k) => ({
     k,
     n: turns.filter((t) => t.topic === k).length,

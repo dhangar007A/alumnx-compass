@@ -12,6 +12,43 @@ const sections: Section[] =
     ? JSON.parse(readFileSync("private/knowledge.json", "utf8")).sections
     : overview;
 const search = buildSearch(sections);
+
+// Optional instance-specific FAQs stay separate from the program index.
+const faqSchema = z.array(
+  z.object({
+    heading: z.string().min(1),
+    page: z.number().int().positive(),
+    answer: z.string().min(1),
+    // Each group must match at least one phrase.
+    match: z.array(z.array(z.string().trim().min(1)).min(1)).min(1),
+  }),
+);
+const faqs =
+  process.env.COMPASS_INDEX !== "bundled" && existsSync("private/faq.json")
+    ? faqSchema.parse(JSON.parse(readFileSync("private/faq.json", "utf8")))
+    : [];
+function matchFAQ(question: string): Reply | undefined {
+  const words = (s: string) =>
+    " " +
+    s
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, " ")
+      .trim() +
+    " ";
+  const input = words(question);
+  const index = faqs.findIndex(({ match }) =>
+    match.every((group) =>
+      group.some((phrase) => input.includes(words(phrase))),
+    ),
+  );
+  if (index === -1) return;
+  const { heading, page, answer } = faqs[index];
+  return {
+    topic: "FAQ",
+    answer,
+    sources: [{ id: "faq-" + index, heading, page, excerpt: answer }],
+  };
+}
 const rates = {
   model: "gemini-3.1-flash-lite",
   input: 0.25,
@@ -190,6 +227,8 @@ export async function respond(
   history: Turn[],
   profile?: Candidate,
 ): Promise<Reply> {
+  const faq = !profile && matchFAQ(q);
+  if (faq) return faq;
   const previous = history.at(-1);
   const lastJobs = history.findLast((t) => !!t.allJobs);
   if (
@@ -281,7 +320,7 @@ export async function respond(
     /\b(ta|teaching assistant|schedule|timings?|weekday|saturdays?)\b/i.test(
       q,
     ) &&
-    !/(mentor|talent hunt|hackathon|fee)/i.test(q)
+    !/(mentor|fee)/i.test(q)
   )
     return note("schedule", "Programs");
   if (
@@ -291,22 +330,8 @@ export async function respond(
     !/which week|where can i learn/i.test(q)
   )
     return note("curriculum", "Programs");
-  if (
-    /\b(referrals?|top graduates)\b/i.test(q) &&
-    !/talent hunt|competition/i.test(q)
-  )
+  if (/\b(referrals?|top graduates)\b/i.test(q))
     return note("plans", "Programs");
-  if (
-    /\b(talent hunt|hackathon|competition)\b/i.test(q) &&
-    /prize|rank|finish|reward|top|win|third/i.test(q)
-  )
-    return note("hunt", "Talent Hunt");
-  if (
-    /submission video|walkthrough video|private repo|submit.*video|deliverables/i.test(
-      q,
-    )
-  )
-    return note("deliverables", "Talent Hunt");
   if (/\b(pet|vet|clinic)\b/i.test(q) && !/week|agent project/i.test(q))
     return note("clinic", "Projects");
   if (/solar|drone/i.test(q)) return note("drone", "Projects");
@@ -320,7 +345,7 @@ export async function respond(
       return note("mentoring", "Programs");
   }
   if (
-    /(experience|prior|prerequisit|eligible|eligibility|can i (take|join)|never studied|beginner|who can).*(accelerator|program|course)|accelerator.*(experience|prior|eligible|prerequisit|beginner|who can|how long|dates?)/i.test(
+    /(experience|prior|prerequisit|eligible|eligibility|can i (take|join)|never studied|beginner|who can).*(accelerator|program|course)|accelerator.*(experience|prior|eligible|prerequisit|beginner|who can|how long|dates?)|how long (is|does).*accelerator/i.test(
       q,
     )
   )
@@ -361,21 +386,6 @@ export async function respond(
     if (found) return reply(found[1], ["curriculum"]);
   }
   if (
-    /talent hunt|hackathon/i.test(q) &&
-    /start|announce|result|launch/i.test(q)
-  )
-    return reply(
-      "The overview and participant guide give different dates. The guide lists launch on 29 December 2026 and results on 7 January 2027. The overview says 28 December and by 6 January. Please confirm in the organizer group.",
-      ["hunt"],
-      "Talent Hunt",
-    );
-  if (/talent hunt|hackathon/i.test(q) && /deadline|due|cutoff/i.test(q))
-    return reply(
-      "Final submissions close on 3 January 2027 at 11:59:59 PM IST. Submit your repository, live application and 2–3 minute video.",
-      ["hunt", "deliverables"],
-      "Talent Hunt",
-    );
-  if (
     /(guarantee|assured|promise).*(job|placement|hired)|(job|placement|hired).*(guarantee|assured|promise)/i.test(
       q,
     )
@@ -412,7 +422,7 @@ export async function respond(
   ) {
     if (
       /fee|cost|price|how much|pricing/i.test(q) &&
-      !/\b(api|token|corporate|workshop|event|hackathon)\b/i.test(q)
+      !/\b(api|token|corporate|workshop|event)\b/i.test(q)
     )
       return reply(
         plan === "mentoring"

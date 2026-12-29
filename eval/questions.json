@@ -27,6 +27,6 @@
   ["drone", "What is the solar-powered drone used for?", "Farm yield detection"],
   ["stories", "Which alumnus joined DataBeat?", "Deepanshu Sonwane"],
   ["stories-more", "Who joined GlobalData as a Python developer?", "Ramu Nukavarapu"],
-  ["hunt", "What reward do the top two Talent Hunt participants win?", "Paid two-month internship"],
-  ["deliverables", "How long should the submission walkthrough video be?", "2 to 3 minutes"]
+  ["curriculum", "Which week covers RAG and vector databases?", "Week 4"],
+  ["schedule", "What time do live classes start on weekdays?", "9 PM IST"]
 ]

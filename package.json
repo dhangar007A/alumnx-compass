@@ -5,6 +5,8 @@
   "type": "module",
   "scripts": {
     "knowledge": "python eval/snapshot.py --write",
+    "eval": "node --experimental-strip-types eval/retrieval.mts",
+    "eval:full": "node --experimental-strip-types eval/retrieval.mts --full",
     "check": "tsc --noEmit",
     "build": "npm run check && vite build",
     "start": "node --env-file-if-exists=.env --experimental-strip-types src/server/index.mts",

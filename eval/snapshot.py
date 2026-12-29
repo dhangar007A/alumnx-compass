@@ -19,12 +19,20 @@ def split(lines, prefix):
 if len(doc) != 17:
     raise ValueError("The overview changed. Review its headings and tables before reindexing.")
 
-for page in range(2,18):
+# Index company information, programs, careers, projects and alumni.
+for page in range(2,16):
     lines = [" ".join(s.replace("\u200b","").split()) for s in doc[page-1].get_text().splitlines() if s.strip()]
     if not lines[0].startswith("ALUMNX") or not lines[-1].endswith(f"Page {page}"):
         raise ValueError(f"Inspect header and footer on page {page}")
     rows = lines[1:-1]
-    if page == 5:
+    if page == 2:
+        intro, _ = split(rows, "What we do")
+        applied = split(rows, "Applied AI projects")[1]
+        emit(page, "company", "Alumnx AI Labs", intro + applied)
+    elif page == 4:
+        bio, _ = split(rows, "His role in every program")
+        emit(page, "founder", "Founder background", bio)
+    elif page == 5:
         fees, rest = split(rows, "3.1 ")
         overview, schedule = split(rest, "How the week works")
         start = fees.index("AI FDE Accelerator (Standard)")
@@ -63,12 +71,10 @@ for page in range(2,18):
         emit(page,"stories","Alumni success stories",second)
     else:
         key,heading={
-            2:("company","Alumnx AI Labs"),3:("contact","Activities and contact"),
-            4:("founder","Founder background"),6:("curriculum","Accelerator curriculum"),
+            3:("contact","Activities and contact"),6:("curriculum","Accelerator curriculum"),
             9:("roles","AI and ML career roles"),10:("portfolio","Projects and interview preparation"),
             11:("career","Career advice"),12:("clinic","Pet clinic and other projects"),
-            15:("stories-more","Alumni outcomes"),16:("hunt","Talent Hunt prizes and process"),
-            17:("deliverables","Talent Hunt deliverables and mentoring")
+            15:("stories-more","Alumni outcomes")
         }[page]
         emit(page,key,heading,rows)
 

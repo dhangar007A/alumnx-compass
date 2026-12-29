@@ -1,7 +1,16 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { rank, type Listing, type Profile } from "../src/domain/ranking.mts";
-import { estimateNanoUSD } from "../src/domain/usage.mts";
+import { estimateNanoUSD, medianDuration } from "../src/domain/usage.mts";
+
+test("median reply time handles even samples, zeroes and missing times", () => {
+  assert.equal(medianDuration([{}]), undefined);
+  assert.equal(medianDuration([{ duration: 20 }, {}, { duration: 0 }]), 10);
+  assert.equal(
+    medianDuration([{ duration: 30 }, { duration: 10 }, { duration: 4 }]),
+    10,
+  );
+});
 
 const p: Profile = {
   skills: ["NodeJS", "Postgres", "React"],

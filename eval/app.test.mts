@@ -28,6 +28,21 @@ test("42 authored program questions route to the expected supporting sections", 
   }
   assert.deepEqual(missed, []);
 });
+test("local replies retain the key facts of common program questions", async () => {
+  const checks: [string, RegExp][] = [
+    ["Compare Accelerator plans", /₹20,060[\s\S]*₹25,000[\s\S]*₹4,940/],
+    ["Does Standard include mock interviews?", /no mock interviews/i],
+    ["Which week covers RAG?", /Week 4/],
+    ["When are the Saturday project sessions?", /11 AM[–-]4 PM/],
+    ["How long is the Accelerator?", /six-week/i],
+    ["How many seats are available for mentoring?", /five places/i],
+  ];
+  for (const [question, fact] of checks) {
+    const reply = await respond(question, []);
+    assert.match(reply.answer, fact, question);
+    assert.ok(reply.sources?.length);
+  }
+});
 test("employment estimates merge overlapping ranges and ignore education and uncertain dates", () => {
   const now = new Date("2026-12-29");
   assert.equal(

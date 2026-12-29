@@ -1,4 +1,4 @@
-"""Rebuild the single-page submission diagram. Use Python with ReportLab and PyMuPDF."""
+"""Rebuild the system diagram with ReportLab and PyMuPDF."""
 from pathlib import Path
 from math import atan2, cos, sin
 from os import environ
@@ -19,7 +19,7 @@ for key, family, fall in [('body','segoeui','DejaVuSans'),('bold','segoeuib','De
     pdfmetrics.registerFont(TTFont(key,str(path)))
 W,H=1200,1130
 c=canvas.Canvas(str(file),pagesize=(W,H),invariant=True)
-c.setTitle("Alumnx Compass | Proposed agent architecture")
+c.setTitle("Alumnx Compass | System architecture")
 c.setAuthor("Alumnx Compass")
 navy='#122B40'
 ink='#172F43'
@@ -98,14 +98,14 @@ p.close()
 c.setFillColor(HexColor(mint))
 c.drawPath(p,fill=1,stroke=0)
 dot(68,70,4)
-txt(112,53,'ALUMNX AI LABS     /     FDE TALENT HUNT',14,teal,'bold')
+txt(112,53,'CAREER ASSISTANT',14,teal,'bold')
 txt(110,97,'Alumnx Compass',41,navy,'bold')
-txt(1160,53,'PROPOSED AGENT ARCHITECTURE     /     01',14,teal,'bold',right=True)
+txt(1160,53,'SYSTEM ARCHITECTURE     /     01',14,teal,'bold',right=True)
 txt(1160,90,'One chat for program advice and job discovery',22,body,'body',right=True)
 node(40,131,306,156,'01    /    LEARNER','WhatsApp-style chat',[
     'Ask a question, attach a PDF or','Word resume, or refine a search.','Return to a saved conversation.'])
 node(399,131,402,156,'02    /    TYPESCRIPT API + GEMINI','Conversation agent',[
-    'Check ownership and restore context.','Choose one or both paths below.','Ask a follow-up if the goal is unclear.'],True)
+    'Check ownership and restore context.','Route to program advice or job search.','Ask for a keyword when needed.'],True)
 node(854,131,306,156,'03    /    POSTGRESQL','Private memory',[
     'Store messages, active topic and','confirmed preferences per user.','Discard raw uploads after parsing.'])
 line([(346,208),(399,208)],start=True)
@@ -116,8 +116,8 @@ for dest,color in [(311,teal),(889,azure)]:
 dot(600,316)
 branch(40,345,542,'A','Answer a program question',[
     ('Find the relevant source','Search the versioned Alumnx knowledge base.','Keep table headers with each plan and fee.'),
-    ('Build an answer from evidence','Use exact fields for fees and dates. Gemini selects','supporting passages for open questions.'),
-    ('Check the claim','Link each fact to its section. Flag conflicting dates','or say when the source has no answer.')
+    ('Build an answer from evidence','Use rules for fees and dates. Search with BM25','and optionally ask Gemini to answer from passages.'),
+    ('Check the evidence','Verify quoted text and numbers in model answers.','Cite the source or flag missing information.')
 ],teal,'#E0F4EC')
 branch(618,345,542,'B','Find jobs that fit',[
     ('Prepare a profile or keyword','Extract skills, experience and qualifications locally.','Let the user edit what goes to Alumnx Jobs.'),
@@ -137,7 +137,7 @@ txt(356,824,'If a search fails, keep the conversation and offer a retry. Keep pa
 line([(215,858),(215,902)])
 line([(600,858),(600,902)])
 node(40,902,337,148,'05    /    PER RESPONSE','Feedback',[
-    'Happy, neutral or not happy.','If unrated, infer sentiment from','context. Preserve the source label.'])
+    'Record a rating or use Gemini to','assess the next message. Leave','uncertain reactions unrated.'])
 node(431,902,337,148,'06    /    EVERY MODEL CALL','Usage ledger',[
     'Record stage, model, input, output,','thinking tokens and estimated cost.','Sum by message and conversation.'])
 node(822,902,338,148,'07    /    RESTRICTED VIEW','Analytics dashboard',[

@@ -9,6 +9,6 @@
   ["roles","Which AI role involves working directly with a client to deploy software?","FDE"],
   ["clinic","Can the vet bot connect an owner to a person?","Can book a human appointment"],
   ["stories","Who went to EPAM?","Sai Santhosh Mandava"],
-  ["hunt","What happens if I finish third in the competition?","Personal referral"],
-  ["deliverables","Can I submit a private repo?","Give organizers collaborator access"]
+  ["accelerator","How long is the Accelerator if I already work as a developer?","Six weeks"],
+  ["mentoring","How many seats are available for one-on-one mentoring?","Five per cohort"]
 ]
