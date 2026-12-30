@@ -11,6 +11,12 @@ Use a single Node.js 22.x service (22.12 or later) behind HTTPS and a durable Po
 5. Configure optional integrations following the [setup guide](../README.md). Use server secrets. Set spending controls at the provider before enabling public access. Leave `STAFF_TOKEN` unset to disable the cross-session view.
 6. Start with `npm run start:hosted`. Route the health check to `/api/health`. The process rejects incomplete configuration before serving. A successful health check verifies database access only.
 
+## Optional Render preview
+
+The [Blueprint](../render.yaml) defines one free web service and one free PostgreSQL instance in Singapore with external database access disabled. Keep automatic sync off while reviewing releases. The application reads the database connection from the internal service reference. Supply the approved managed gateway key under `GEMINI_PROJECT_KEY`, its HTTPS origin under `GEMINI_BASE_URL` and the personal portal URL under `ALUMNX_MCP_URL` through Render's secret settings. Keep these values out of version control.
+
+Review the plan and existing resource limits before applying it. [Render's free tier](https://render.com/docs/free) currently spins down idle web services after 15 minutes and expires free databases after 30 days. This configuration is for a short preview. Use persistent hosting with backups for a long-running service.
+
 ## Check the running release
 
 - Open the HTTPS URL in two independent browser sessions. Ask about program fees in one, reload, and confirm the other session has no access. Verify the first conversation survives a process restart.

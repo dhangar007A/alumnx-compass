@@ -9,6 +9,7 @@ From the [project root](../README.md), install dependencies with `npm ci`.
 | Command | What it checks |
 |---|---|
 | `npm run verify` | Build, run Node and answer checks, then benchmark the bundled index. |
+| `npm run eval:review` | Run the second set of 24 offline review questions against the active index. |
 | `npm run eval:quality` | Run 25 offline scenarios covering facts, citations, follow-ups, abstention and clarification. |
 | `npm run eval` | Compare plain BM25 with BM25 plus aliases on the bundled notes. |
 | `npm run eval:full` | Repeat on the optional local index after `npm run knowledge`. |
@@ -48,6 +49,17 @@ The [scenario suite](quality.mts) scores the final reply in each conversation wi
 | Local | 14/25 | 25/25 | 15/15 | 15/15 | 9/9 | 1/1 |
 
 The baseline used the same cases before edits to the local answer rules. The remaining columns describe the revised rules. The scenarios now serve as regression tests. Pattern checks verify selected facts only. They cannot validate every claim or measure general accuracy on new questions.
+
+### Follow-up review
+
+A second [set of 24 prompts](review.json) covered date and time questions, false premises, a pricing follow-up, career stories, specific weekly projects and missing information. The expectation for phone support was corrected against page 3 of the overview, and an explicit denial of guaranteed employment counts as a supported answer. The same corrected rubric was applied to the initial and revised versions.
+
+| Index | Initial application at `1616238` | Revised routing | Source IDs | Selected facts | Abstentions | Clarifications |
+|---|---:|---:|---:|---:|---:|---:|
+| Bundled | 16/24 | 24/24 | 18/18 | 18/18 | 5/5 | 1/1 |
+| Local | 14/24 | 24/24 | 18/18 | 18/18 | 5/5 | 1/1 |
+
+The app was changed after the first pass. These are now regression examples. New questions are needed to estimate future performance. Gemini and remote job searches are disabled during these checks.
 
 ## Runtime measurements
 

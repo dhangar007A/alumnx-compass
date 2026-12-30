@@ -1,5 +1,5 @@
 import { readFileSync, existsSync } from "node:fs";
-import { overview } from "./overview.mts";
+import { overview, weeks, capstone } from "./overview.mts";
 import { z } from "zod";
 import {
   geminiSettings,
@@ -323,6 +323,19 @@ export async function respond(
     const text = overview.find((section) => section.id === id)!.text;
     return reply(text, [id], topic);
   }
+  // A broad topic match alone cannot support these attributes.
+  if (
+    /\b(ph\.?d|doctorate|record(?:ed|ings?)|cloud credits?|replays?)\b/i.test(
+      q,
+    ) ||
+    (/\b(?:budget|funding|cost|price)\b/i.test(q) &&
+      /\b(?:drone|farm|clinic|research|project)\b/i.test(q)) ||
+    (/\b(?:after|following|subsequent)\b/i.test(q) &&
+      /\b(?:cohort|batch)\b/i.test(q) &&
+      /\b(?:dates?|start\w*|when)\b/i.test(q))
+  ) {
+    return { answer: unknown, topic: "Other", missing: true, plan };
+  }
   if (
     /\b(refunds?|emi|scholarships?|discounts?|instal+ments?|hostel|stipend|reimbursements?|cancell?ations?|cancell?ing|cancel|housing|travel|visas?|accommodation|salar(?:y|ies)|lpa)\b/i.test(
       q,
@@ -356,16 +369,20 @@ export async function respond(
   )
     return note("roles", "Careers");
   if (
-    /alumn(i|us)|success stor|epam|databeat|superpe|globaldata|ramu nukavarapu|deepanshu/i.test(
+    /alumn(i|us)|success stor|epam|databeat|superpe|globaldata|ramu nukavarapu|deepanshu|saathvik|\bgate\b/i.test(
       q,
     )
   )
     return note(
-      /globaldata|ramu nukavarapu/i.test(q) ? "stories-more" : "stories",
+      /globaldata|ramu nukavarapu|saathvik|\bgate\b/i.test(q)
+        ? "stories-more"
+        : "stories",
       "Alumni",
     );
   if (
-    /\b(office|email|contact|address|reach support|get in touch)\b/i.test(q) &&
+    /\b(office|email|contact|address|reach support|get in touch|phone number|telephone)\b/i.test(
+      q,
+    ) &&
     !/mentor/i.test(q)
   )
     return note("contact", "About");
@@ -379,16 +396,36 @@ export async function respond(
   if (/\b(what is|tell me about|about) alumnx( ai labs)?[.?! ]*$/i.test(q))
     return note("company", "About");
   if (
-    /\b(ta|teaching assistants?|schedule|timings?|weekdays?|saturdays?|daily (?:time )?commitment|hours (?:a|per|each) day|hours daily)\b/i.test(
+    /\b(ta|teaching assistants?|schedule|timings?|weekdays?|saturdays?|daily (?:time )?commitment|hours (?:a|per|each) day|hours daily|demo day|assessments?)\b/i.test(
       q,
     ) &&
     !/(mentor|fee)/i.test(q)
   )
     return note("schedule", "Programs");
+  const numberedWeek = q.match(
+    /\b(?:week\s+(one|two|three|four|five|six|\d+)|(first|second|third|fourth|fifth|sixth)\s+week)\b/i,
+  );
   if (
-    /\b(capstone|orchard|curriculum|second week|week 2)\b|what will i build/i.test(
-      q,
-    ) &&
+    numberedWeek &&
+    !/which week|what week|price|fees?|cost|money|refund|salary/i.test(q)
+  ) {
+    const ordinal = (numberedWeek[1] || numberedWeek[2]).toLowerCase();
+    const week =
+      Number(ordinal) ||
+      [
+        "one first",
+        "two second",
+        "three third",
+        "four fourth",
+        "five fifth",
+        "six sixth",
+      ].findIndex((pair) => pair.split(" ").includes(ordinal)) + 1;
+    if (!weeks[week - 1])
+      return { answer: unknown, topic: "Other", missing: true, plan };
+    return reply(weeks[week - 1] + " " + capstone, ["curriculum"]);
+  }
+  if (
+    /\b(capstone|orchard|curriculum)\b|what will i build/i.test(q) &&
     !/which week|where can i learn/i.test(q)
   )
     return note("curriculum", "Programs");
@@ -409,12 +446,21 @@ export async function respond(
     !/cost|price|fee|pay|how much/i.test(q)
   ) {
     if (
-      /technical|vp|eligible|apply|who can|heads of|\bprior\b|suitable/i.test(q)
+      /technical|vp|eligible|apply|who can|heads of|industr(?:y|ies)|\bprior\b|suitable/i.test(
+        q,
+      )
     )
       return note("mentoring-audience", "Admissions");
     if (/mentor|seats?|how many|how long|priority support|one.on.one/i.test(q))
       return note("mentoring", "Programs");
   }
+  if (
+    plan === "accelerator" &&
+    /\b(entry requirements?|need to know|prior (?:experience|knowledge)|background|prerequisites?|coding skills?|programming skills?|do i need (?:ai|experience))\b/i.test(
+      q,
+    )
+  )
+    return note("accelerator", "Admissions");
   if (
     /(experience|prior|prerequisit|eligible|eligibility|can i (take|join)|never studied|beginner|who can).*(accelerator|program|course)|accelerator.*(experience|prior|eligible|prerequisit|beginner|who can|how long|dates?)|how long (is|does).*accelerator/i.test(
       q,

@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { existsSync } from "node:fs";
 import { respond } from "../src/server/agent.mts";
 import type { Turn } from "../src/shared.mts";
@@ -83,6 +84,18 @@ const cases: Scenario[] = [
   [["Is travel covered in the Accelerator fee?"], "missing"],
   [["What are the office hours of the visa desk?"], "missing"],
 ];
+const review = process.argv.includes("--review");
+const additional: Scenario[] = review
+  ? (
+      JSON.parse(
+        readFileSync(new URL("./review.json", import.meta.url), "utf8"),
+      ) as [string[], string, string[]][]
+    ).map(([prompts, id, facts]) => [
+      prompts,
+      id,
+      ...facts.map((f) => new RegExp(f, "i")),
+    ])
+  : [];
 const totals = new Map<string, number[]>();
 console.log(
   existsSync("private/knowledge.json") &&
@@ -90,7 +103,7 @@ console.log(
     ? "Local index"
     : "Bundled notes",
 );
-for (const [prompts, target, ...facts] of cases) {
+for (const [prompts, target, ...facts] of review ? additional : cases) {
   const history: Turn[] = [];
   for (const question of prompts) {
     history.push({

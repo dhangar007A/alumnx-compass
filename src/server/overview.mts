@@ -1,5 +1,18 @@
 import type { Section } from "../domain/retrieval.mts";
 
+// Page 6 of the overview, ordered by week. The same text backs citations and
+// individual project answers in both index modes.
+export const weeks = [
+  "Week 1 covers LLM foundations and APIs. You build an eCommerce chatbot.",
+  "Week 2 covers agents, LangChain and LangGraph. You build a pet store WhatsApp agent.",
+  "Week 3 covers production applications, memory, deployment and guardrails. You build the Agentic App.",
+  "Week 4 covers RAG, embeddings, vector databases and chunking. You build a RAG chatbot.",
+  "Week 5 covers evaluation, hybrid retrieval and security. You build a knowledge base.",
+  "Week 6 covers integration with MCP. You build the MCP Toolbox using local and remote servers.",
+] as const;
+export const capstone =
+  "The Saturday capstone across all six weeks is the AI Orchard Agent.";
+
 // Concise factual notes keyed to the Alumnx overview.
 // These notes also give a clean checkout a retrieval index without redistributing the PDF.
 const notes: [string, number, string, string][] = [
@@ -13,7 +26,7 @@ const notes: [string, number, string, string][] = [
     "contact",
     3,
     "Contact",
-    "For help with programs, email support@alumnx.com. The office is on the fifth floor of CS Coworking Spaces in Whitefields, Kondapur, Hyderabad, Telangana 500084.",
+    "For program support, email support@alumnx.com. For calls and WhatsApp, use +91 99490 14298. The office is on the fifth floor of CS Coworking Spaces in Whitefields, Kondapur, Hyderabad, Telangana 500084.",
   ],
   [
     "founder",
@@ -39,12 +52,7 @@ const notes: [string, number, string, string][] = [
     "Weekly schedule",
     "On weekdays, assessments run 7:30–8 PM and live classes run 9–10 PM. Teaching assistants are available 11 AM–1 PM and 5–7 PM. Plan for 4–5 hours total each weekday. Saturday projects run 11 AM–4 PM. Demo day is 27 February 2027. All times are IST.",
   ],
-  [
-    "curriculum",
-    6,
-    "Week-by-week curriculum",
-    "Week 1 covers LLMs and a shopping chatbot. Week 2 covers agents, LangChain, LangGraph and a pet store WhatsApp assistant. Week 3 covers production applications. Week 4 covers RAG and vector databases. Week 5 covers knowledge bases and evaluation. Week 6 covers MCP tools and servers. The Saturday capstone is the AI Orchard Agent.",
-  ],
+  ["curriculum", 6, "Week-by-week curriculum", [...weeks, capstone].join(" ")],
   [
     "outcomes",
     7,
