@@ -49,6 +49,14 @@ export type Reply = {
   workModes?: NonNullable<Job["workMode"]>[];
   cities?: string[];
   plan?: string;
+  week?: number;
+  detail?:
+    | "fee"
+    | "mockInterviews"
+    | "interviewCount"
+    | "certificate"
+    | "payment"
+    | "week";
   estimate?: Rating;
 };
 export type Turn = Reply & {

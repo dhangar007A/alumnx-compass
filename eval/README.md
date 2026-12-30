@@ -10,6 +10,7 @@ From the [project root](../README.md), install dependencies with `npm ci`.
 |---|---|
 | `npm run verify` | Build, run Node and answer checks, then benchmark the bundled index. |
 | `npm run eval:review` | Run the second set of 24 offline review questions against the active index. |
+| `npm run eval:grounding` | Check 24 conversations covering source pages, subject changes, unknown terms and ambiguous follow-ups. |
 | `npm run eval:quality` | Run 25 offline scenarios covering facts, citations, follow-ups, abstention and clarification. |
 | `npm run eval` | Compare plain BM25 with BM25 plus aliases on the bundled notes. |
 | `npm run eval:full` | Repeat on the optional local index after `npm run knowledge`. |
@@ -30,12 +31,12 @@ Each of the [30 questions](questions.json) and [12 paraphrases](paraphrases.json
 
 | Index | Configuration | First result | Within top three |
 |---|---|---:|---:|
-| Bundled notes | Plain BM25 | 30/42 | 38/42 |
-| Bundled notes | BM25 with aliases | 31/42 | 39/42 |
+| Bundled notes | Plain BM25 | 32/42 | 42/42 |
+| Bundled notes | BM25 with aliases | 35/42 | 42/42 |
 | Local overview | Plain BM25 | 31/42 | 40/42 |
 | Local overview | BM25 with aliases | 33/42 | 40/42 |
 
-The application also uses explicit rules for common questions. On the bundled notes, the full router returned a citation to the assigned section for **42 of 42** prompts. For example, a question about teaching assistant hours can miss the schedule in lexical search. The schedule rule routes it directly.
+The application also uses explicit rules for common questions. On the bundled notes, the full router returned a citation to the assigned section for **42 of 42** prompts. The updated headings and notes cover teaching assistant support, the capstone project and common mistakes. These edits were informed by retrieval misses on this benchmark.
 
 These prompts informed development. They provide regression coverage and cannot predict performance on unseen questions. A separate test checks six answer facts, including program prices and Saturday hours. Other tests check missing policies, placement claims and whether a simulated model response with unsupported numbers is rejected. Answer quality and sentiment accuracy with a live model still need independent review.
 
@@ -60,6 +61,17 @@ A second [set of 24 prompts](review.json) covered date and time questions, false
 | Local | 14/24 | 24/24 | 18/18 | 18/18 | 5/5 | 1/1 |
 
 The app was changed after the first pass. These are now regression examples. New questions are needed to estimate future performance. Gemini and remote job searches are disabled during these checks.
+
+### Source pages and conversational context
+
+The [grounding suite](grounding.json) checks 13 answers against their expected fact patterns, section IDs, nonempty source previews and page numbers. Eight cases require abstention, including payment schedules and mock interview counts. Three cases require clarification. The baseline used the same questions before the routing and note updates.
+
+| Index | Baseline at `9f744d1` | Revised | Sources and pages | Facts | Abstentions | Clarifications |
+|---|---:|---:|---:|---:|---:|---:|
+| Bundled | 4/24 | 24/24 | 13/13 | 13/13 | 8/8 | 3/3 |
+| Local | 6/24 | 24/24 | 13/13 | 13/13 | 8/8 | 3/3 |
+
+The browser suite checks that an active week survives a reload and clears after a topic change. Separate unit and simulated-provider tests cover reversed claims, swapped entities, amounts, units, clipped quotations, extra sentences and usage accounting after rejection. The offline scenarios exercise the controller. Measuring live model quality requires separate unseen questions and human review.
 
 ## Runtime measurements
 

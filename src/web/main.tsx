@@ -124,6 +124,12 @@ const followUps = (turn: Turn) => {
           : turn.workModes?.length || turn.workMode || turn.cities?.length
             ? ["Show all jobs"]
             : ["Find Python jobs", "Find React jobs"];
+  if (turn.week)
+    return [
+      ...(turn.week < 6 ? ["What about the next week?"] : []),
+      "What is the capstone project?",
+      "Compare Accelerator plans",
+    ];
   if (turn.topic === "Pricing")
     return ["Is placement guaranteed?", "When is the next cohort?"];
   if (turn.topic === "Careers")

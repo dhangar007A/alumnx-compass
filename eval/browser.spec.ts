@@ -90,7 +90,13 @@ for (const width of [1440, 390]) {
     const input = page.getByLabel("Message Compass");
     await input.fill("Does the cheaper one include mock interviews?");
     await input.press("Enter");
-    await expect(page.getByText(/₹4,940/)).toBeVisible();
+    await expect(page.locator(".answer").last()).toContainText("₹4,940");
+    const comparison = page.locator("details.sources").last();
+    await comparison.locator("summary").click();
+    await expect(comparison).toContainText("₹20,060");
+    await expect(comparison).toContainText("₹25,000");
+    await expect(comparison).toContainText("p. 7");
+    await comparison.locator("summary").click();
     await page
       .getByRole("button", { name: "Happy", exact: true })
       .last()
@@ -354,6 +360,30 @@ test("a dropped first reply is recovered from history without another POST", asy
   expect(sent).toBe(1);
   await page.reload();
   await expect(page.locator(".answer")).toHaveCount(1);
+});
+test("a saved week survives reload and clears after a topic change", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  const ask = async (question: string, fact: RegExp) => {
+    const input = page.getByLabel("Message Compass");
+    await input.fill(question);
+    await input.press("Enter");
+    await expect(page.locator(".answer").last()).toContainText(fact);
+  };
+  await ask("Which week covers MCP?", /Week 6/);
+  await page.reload();
+  await expect(page.locator(".answer")).toHaveCount(1);
+  await ask("What do we build that week?", /MCP Toolbox/);
+  const source = page.locator("details.sources").last();
+  await source.locator("summary").click();
+  await expect(source).toContainText("p. 6");
+  await expect(source).toContainText("MCP Toolbox");
+  await expect(source).not.toContainText("Week 1");
+  await page.screenshot({ path: "tmp/phase2-citation.png" });
+  await ask("Who is the founder?", /Vijender/);
+  await ask("What do we build that week?", /Which week/);
 });
 test("manual retry keeps both IDs when the history check is offline", async ({
   page,

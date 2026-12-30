@@ -23,6 +23,7 @@ Open [Compass on port 4173](http://127.0.0.1:4173). The dev command type-checks,
 2. With Alumnx connected, select **Find jobs** and search for Python. Try “remote or hybrid”, then “exclude remote jobs” to keep only hybrid results. Try “only in Bangalore” to narrow the shortlist by city. “Show all jobs” clears the filters. These filters reuse up to 15 listings. A city or work mode must be stated in the listing.
 3. Choose **Review my resume**. Enter skills manually or upload a fictional PDF, DOC or DOCX up to 5 MB. Check extracted skills, experience and education before confirming. Open **Why this match?** to compare skills, role and experience, then bookmark a role in **Saved jobs**.
 4. Rate a reply. Open **Analytics** to compare ratings, response times and estimated usage costs. Change the date or chat filter and export the breakdown as CSV. Search previous chats with Ctrl+K.
+5. Ask “Which week covers MCP?” and then “What do we build that week?” Expand the source to check the weekly project on page 6. Ask “How many mock interviews do I get?” to see how Compass handles a benefit without a published count.
 
 ## Configure integrations
 

@@ -1,0 +1,91 @@
+// A week refers to the immediately preceding, unambiguous curriculum reply.
+// No search of older messages after a change of subject.
+const names = [
+  "one first",
+  "two second",
+  "three third",
+  "four fourth",
+  "five fifth",
+  "six sixth",
+];
+const topics = [
+  /\bllms?\b|generative ai|ecommerce chatbot/i,
+  /\b(?:crewai|crew ai|google adk|agno|langchain|langgraph|agentic ai|ai agents|agent (?:observability|evals?|evaluation))\b/i,
+  /production applications?|agent memory|guardrails|spec.driven development/i,
+  /\brag\b|retrieval[ -]augmented generation|vector databases?|embeddings|chunking/i,
+  /knowledge bases?|rag (?:evaluation|evals?|observability|security)|(?:evaluation|observability|security) (?:of|in|for) rag|hybrid (?:rag|retrieval)|graph rag|agentic rag/i,
+  /\bmcp\b|model context protocol/i,
+];
+export function curriculumWeeks(
+  question: string,
+  previous?: number,
+): number[] | "clarify" | undefined {
+  if (
+    /\b(?:price|fees?|cost|money|refund|salary|workshops?|exams?|interviews?|certificates?)\b/i.test(
+      question,
+    )
+  )
+    return;
+  const relative = question.match(
+    /\b(?:that|this|same|following|next|previous|prior) week\b/i,
+  );
+  if (
+    relative &&
+    !/\b(?:job|opening|start|date|cohort|batch|available|join|session|schedule)\b/i.test(
+      question,
+    )
+  ) {
+    if (!previous) return "clarify";
+    const delta = /next|following/i.test(relative[0])
+      ? 1
+      : /previous|prior/i.test(relative[0])
+        ? -1
+        : 0;
+    return [previous + delta];
+  }
+  const numbered = [
+    ...question.matchAll(
+      /\b(?:week\s+(one|two|three|four|five|six|\d+)|(first|second|third|fourth|fifth|sixth)\s+week)\b/gi,
+    ),
+  ];
+  if (
+    numbered.length &&
+    previous &&
+    /\bis (?:it|that) (?:taught|covered|introduced) in week\b/i.test(question)
+  )
+    return [previous];
+  if (
+    numbered.length &&
+    /\b(?:taught|covered|introduced) in week\b/i.test(question)
+  ) {
+    const matching = topicWeeks(question);
+    if (matching.length) return matching;
+  }
+  if (numbered.length)
+    return numbered.map((m) => {
+      const word = (m[1] || m[2]).toLowerCase();
+      return (
+        Number(word) ||
+        names.findIndex((pair) => pair.split(" ").includes(word)) + 1
+      );
+    });
+  const asksWeek = /\b(which|what) weeks?\b/i.test(question);
+  if (
+    !asksWeek &&
+    !(previous && /^(?:what about|how about|and)\b/i.test(question)) &&
+    !/\b(?:where can i learn|when .*(?:learn|study|cover|teach)|learn (?:rag|mcp|crewai|google adk|agno)|do (?:we|you) (?:cover|teach|study|learn))\b/i.test(
+      question,
+    )
+  )
+    return;
+  const weeks = topicWeeks(question);
+  if (!weeks.length && /\bevaluations?\b/i.test(question)) return [2, 5];
+  return weeks.length || asksWeek ? weeks : undefined;
+}
+
+function topicWeeks(question: string) {
+  // Specialized RAG topics belong to week 5, the fundamentals to week 4.
+  return topics.flatMap((re, i) =>
+    re.test(question) && !(i === 3 && topics[4].test(question)) ? [i + 1] : [],
+  );
+}

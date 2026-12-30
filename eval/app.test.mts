@@ -9,7 +9,7 @@ import {
 } from "../src/server/jobs.mts";
 import { respond, assess } from "../src/server/agent.mts";
 import type { Turn } from "../src/shared.mts";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { rank } from "../src/domain/ranking.mts";
 import { yearsWorked } from "../src/domain/experience.mts";
 import {
@@ -56,6 +56,47 @@ test("local replies retain the key facts of common program questions", async () 
     assert.match(reply.answer, fact, question);
     assert.ok(reply.sources?.length);
   }
+});
+test("new subjects and follow-up details stay separate", async () => {
+  const turn = async (question: string): Promise<Turn> => ({
+    ...(await respond(question, [], undefined, false)),
+    id: "1",
+    created: "",
+    question,
+  });
+  const mcp = await turn("Which week covers MCP?");
+  assert.equal(
+    (await respond("Is it taught in week 3?", [mcp], undefined, false)).week,
+    6,
+  );
+  assert.equal((await turn("Is CrewAI covered in week 4?")).week, 2);
+  const rag = await respond("What about RAG?", [mcp], undefined, false);
+  assert.equal(rag.week, 4);
+  assert.equal((await turn("Which week covers security in RAG?")).week, 5);
+  const comparison = await turn(
+    "What is the difference between RAG and fine-tuning?",
+  );
+  assert.equal(comparison.sources?.[0].page, 11);
+  assert.match(comparison.answer, /retrieves knowledge/i);
+  assert.match(
+    (await turn("How does the research tool split PDFs?")).answer,
+    /passages/,
+  );
+  const mentorship = await turn("Tell me about mentorship");
+  assert.equal(
+    (
+      await respond(
+        "Are the classes live on weekdays?",
+        [mentorship],
+        undefined,
+        false,
+      )
+    ).missing,
+    true,
+  );
+  const assurance = await turn("Is a job assured after the program?");
+  assert.match(assurance.answer, /does not guarantee employment/);
+  assert.equal(assurance.sources?.[0].id, "plans");
 });
 test("employment estimates merge overlapping ranges and ignore education and uncertain dates", () => {
   const now = new Date("2026-12-29");
@@ -131,13 +172,34 @@ test("price questions require a supported subject, including follow-ups", async 
 });
 delete process.env.GEMINI_API_KEY;
 delete process.env.ALUMNX_MCP_URL;
+// Direct Gemini sees the active index. The managed gateway always sees the
+// public note. Pull a complete sentence from the optional local snapshot.
+function supportedVisionReply() {
+  if (
+    process.env.COMPASS_INDEX !== "bundled" &&
+    existsSync("private/knowledge.json")
+  ) {
+    const { sections } = JSON.parse(
+      readFileSync("private/knowledge.json", "utf8"),
+    );
+    const text: string = sections.find(
+      (s: { id: string }) => s.id === "industry",
+    ).text;
+    const quote = text
+      .split(/(?<=[.!?])\s+/)
+      .find((line) => /capacitors/i.test(line) && /label/i.test(line));
+    assert.ok(quote);
+    return { answer: quote, evidence: [{ id: "industry", quote }] };
+  }
+  return {
+    answer: "The project checks capacitor labels.",
+    evidence: [{ id: "industry", quote: "checks capacitor labels" }],
+  };
+}
 test("Gemini SDK contract with simulated provider responses, valid evidence and follow-up sentiment", async () => {
   const original = globalThis.fetch;
   process.env.GEMINI_API_KEY = "test-placeholder";
-  let response: unknown = {
-    answer: "The project checks capacitor labels.",
-    evidence: [{ id: "industry", quote: "capacitor" }],
-  };
+  let response: unknown = supportedVisionReply();
   globalThis.fetch = async () =>
     new Response(
       JSON.stringify({
@@ -162,7 +224,7 @@ test("Gemini SDK contract with simulated provider responses, valid evidence and 
   try {
     const q = "How does computer vision inspect capacitor labels?";
     const result = await respond(q, []);
-    assert.equal(result.answer, "The project checks capacitor labels.");
+    assert.equal(result.answer, supportedVisionReply().answer);
     assert.equal(result.meter?.[0].nano, 600000);
     const prev: Turn = {
       ...result,
@@ -181,6 +243,25 @@ test("Gemini SDK contract with simulated provider responses, valid evidence and 
     const rejected = await respond(q, []);
     assert.equal(rejected.missing, true);
     assert.equal(rejected.meter?.[0].nano, 600000);
+    for (const answer of [
+      "The project does not check capacitor labels.",
+      "It checks battery labels.",
+      "It checks capacitor labels. It predicts equipment failures.",
+      "It checks capacitor labels and guarantees employment.",
+    ]) {
+      response = { ...supportedVisionReply(), answer };
+      const blocked = await respond(q, []);
+      assert.equal(blocked.missing, true, answer);
+      assert.equal(blocked.sources, undefined);
+      assert.equal(blocked.meter?.[0].failure, "unsupported");
+      assert.equal(blocked.meter?.[0].nano, 600000);
+      assert.doesNotMatch(blocked.answer, /capacitor|equipment|battery/i);
+    }
+    response = {
+      answer: "The project checks capacitor labels.",
+      evidence: [{ id: "industry", quote: "capacitor" }],
+    };
+    assert.equal((await respond(q, [])).missing, true);
     response = { answer: "A claim without evidence", evidence: [] };
     const abstained = await respond(
       "Tell me about the AI Labs team in Hyderabad",
@@ -202,10 +283,7 @@ test("replaying a saved turn never repeats a simulated Gemini call", async () =>
   process.env.GEMINI_API_KEY = "test-placeholder";
   globalThis.fetch = async () => {
     calls++;
-    const answer = {
-      answer: "The project checks capacitor labels.",
-      evidence: [{ id: "industry", quote: "capacitor" }],
-    };
+    const answer = supportedVisionReply();
     return Response.json({
       candidates: [
         {
@@ -225,10 +303,7 @@ test("replaying a saved turn never repeats a simulated Gemini call", async () =>
     const post = () =>
       app.inject({ method: "POST", url: "/api/turns", headers, payload });
     const first = await post();
-    assert.equal(
-      first.json().turns[0].answer,
-      "The project checks capacitor labels.",
-    );
+    assert.equal(first.json().turns[0].answer, supportedVisionReply().answer);
     const replay = await post();
     assert.deepEqual(replay.json().turns, first.json().turns);
     assert.equal(calls, 1);

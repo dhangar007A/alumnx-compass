@@ -2,16 +2,69 @@ import type { Section } from "../domain/retrieval.mts";
 
 // Page 6 of the overview, ordered by week. The same text backs citations and
 // individual project answers in both index modes.
-export const weeks = [
-  "Week 1 covers LLM foundations and APIs. You build an eCommerce chatbot.",
-  "Week 2 covers agents, LangChain and LangGraph. You build a pet store WhatsApp agent.",
-  "Week 3 covers production applications, memory, deployment and guardrails. You build the Agentic App.",
-  "Week 4 covers RAG, embeddings, vector databases and chunking. You build a RAG chatbot.",
-  "Week 5 covers evaluation, hybrid retrieval and security. You build a knowledge base.",
-  "Week 6 covers integration with MCP. You build the MCP Toolbox using local and remote servers.",
+const curriculum = [
+  {
+    topic: "Week 1 covers generative AI, LLM foundations and APIs.",
+    project: "an eCommerce chatbot",
+  },
+  {
+    topic:
+      "Week 2 covers AI agents, LangChain, LangGraph, CrewAI, Google ADK, Agno, agent observability and evaluation.",
+    project: "a pet store WhatsApp agent",
+  },
+  {
+    topic:
+      "Week 3 covers production applications, memory, deployment and guardrails.",
+    project: "the Agentic App",
+  },
+  {
+    topic: "Week 4 covers RAG, embeddings, vector databases and chunking.",
+    project: "a RAG chatbot",
+  },
+  {
+    topic:
+      "Week 5 covers RAG evaluation, observability, hybrid retrieval, graph RAG and security.",
+    project: "a knowledge base",
+  },
+  {
+    topic: "Week 6 covers integration with MCP.",
+    project:
+      "the MCP Toolbox using local and remote servers, connect agents and secure the servers",
+  },
 ] as const;
+export const weeks = curriculum.map(
+  ({ topic, project }) => topic + " You build " + project + ".",
+);
+export function weekProject(week: number) {
+  return (
+    "In week " + week + ", you build " + curriculum[week - 1].project + "."
+  );
+}
 export const capstone =
-  "The Saturday capstone across all six weeks is the AI Orchard Agent.";
+  "The Saturday capstone project across all six weeks is the AI Orchard Agent. By demo day, it plans a farm survey, finds ripe fruit and produces a harvest report.";
+export const ragComparison =
+  "RAG retrieves knowledge when the user asks a question. Fine-tuning changes how the model behaves.";
+
+// Reviewed facts from pages 3, 5 and 7. Amounts are in whole rupees.
+export const contact =
+  "For questions about a program, email the support team at support@alumnx.com. For calls and WhatsApp, use +91 99490 14298. The office is on the fifth floor of CS Coworking Spaces in Whitefields, Kondapur, Hyderabad, Telangana 500084.";
+export const workshops =
+  "Alumnx runs hands-on workshops in Hyderabad and online. Topics include RAG, agents, MCP, Claude automations and spec-driven development.";
+const fees = { standard: 20060, placement: 25000, mentoring: 125000 };
+const rupees = (amount: number) => "₹" + amount.toLocaleString("en-IN");
+export const standard = rupees(fees.standard);
+export const placement = rupees(fees.placement);
+export const mentoring = rupees(fees.mentoring);
+export const difference = rupees(fees.placement - fees.standard);
+export const acceleratorFees = `The Accelerator’s Standard plan is ${standard}. Placement Support is ${placement}. Both include GST. Placement Support costs ${difference} more.`;
+export const mentoringFee = `Personalised AI Mentorship costs ${mentoring} per participant.`;
+export const certificate =
+  "Both Accelerator plans include Saturday sessions and an AI agent project with a certificate.";
+export const guarantee =
+  "Alumnx offers placement assistance, but it does not guarantee employment.";
+export const benefits =
+  "Both plans include daily interview preparation and a personal referral for the top 10 graduates. Only Placement Support includes placement training, mock interviews and placement support for deserving candidates.";
+export const comparison = `Standard costs ${standard} and includes daily interview preparation, but no mock interviews.\n\nPlacement Support costs ${placement} and adds placement training, mock interviews and support for deserving candidates. Both prices include GST. The difference is ${difference}.`;
 
 // Concise factual notes keyed to the Alumnx overview.
 // These notes also give a clean checkout a retrieval index without redistributing the PDF.
@@ -22,24 +75,14 @@ const notes: [string, number, string, string][] = [
     "Alumnx AI Labs",
     "Vijender Pochampally founded Alumnx AI Labs in Hyderabad. The company builds AI products, runs training programs and corporate workshops, and maintains a jobs board.",
   ],
-  [
-    "contact",
-    3,
-    "Contact",
-    "For program support, email support@alumnx.com. For calls and WhatsApp, use +91 99490 14298. The office is on the fifth floor of CS Coworking Spaces in Whitefields, Kondapur, Hyderabad, Telangana 500084.",
-  ],
+  ["contact", 3, "Workshops and support contacts", workshops + " " + contact],
   [
     "founder",
     4,
     "Founder and instructor",
     "Vijender Pochampally is the founder, CEO and lead instructor. He earned his B.Tech at IIT Guwahati and MBA at SIBM Pune. He worked at TCS, Infosys, Deloitte, BuzzBoard and HighRadius.",
   ],
-  [
-    "fees",
-    5,
-    "Fees and plans",
-    "AI FDE Accelerator fees including GST are ₹20,060 for Standard and ₹25,000 for Placement Support. Personalised AI Mentorship is ₹1,25,000 per participant.",
-  ],
+  ["fees", 5, "Fees and plans", acceleratorFees + " " + mentoringFee],
   [
     "accelerator",
     5,
@@ -49,27 +92,27 @@ const notes: [string, number, string, string][] = [
   [
     "schedule",
     5,
-    "Weekly schedule",
-    "On weekdays, assessments run 7:30–8 PM and live classes run 9–10 PM. Teaching assistants are available 11 AM–1 PM and 5–7 PM. Plan for 4–5 hours total each weekday. Saturday projects run 11 AM–4 PM. Demo day is 27 February 2027. All times are IST.",
+    "Weekly schedule and TA support",
+    "On weekdays, assessments run 7:30–8 PM and live classes run 9–10 PM. Teaching assistants help with questions and debugging from 11 AM–1 PM and 5–7 PM. Plan for 4–5 hours total each weekday, including self-paced videos. Saturday project sessions run 11 AM–4 PM. Demo day is 27 February 2027. All times are IST.",
   ],
-  ["curriculum", 6, "Week-by-week curriculum", [...weeks, capstone].join(" ")],
+  [
+    "curriculum",
+    6,
+    "Weekly curriculum and capstone",
+    [...weeks, capstone].join(" "),
+  ],
   [
     "outcomes",
     7,
     "Learning outcomes",
     "Learners deploy AI applications, integrate tools, evaluate agent performance and explain technical choices to a customer.",
   ],
-  [
-    "plans",
-    7,
-    "Plan comparison",
-    "Both plans include daily interview preparation and a personal referral for the top 10 graduates. Only Placement Support includes mock interviews and placement training. Support for qualifying participants does not guarantee a job.",
-  ],
+  ["plans", 7, "Plan comparison", [certificate, benefits, guarantee].join(" ")],
   [
     "mentoring",
     7,
     "Personalised AI Mentorship",
-    "Senior professionals apply for one of five places per cohort. Vijender provides individual guidance and a tailored AI implementation roadmap. Priority support lasts six months.",
+    "Senior leaders apply for one of five places per cohort. Vijender provides one-on-one guidance and a tailored AI implementation roadmap. Priority support lasts six months.",
   ],
   [
     "mentoring-audience",
@@ -98,8 +141,9 @@ const notes: [string, number, string, string][] = [
   [
     "career",
     11,
-    "Career advice",
-    "Practise explaining your decisions. Avoid jumping between tutorials, ignoring evaluation or neglecting privacy. Early-career developers can add AI features to familiar applications and build interview examples.",
+    "Career advice and common mistakes",
+    "Practise explaining your decisions. Avoid jumping between tutorials, ignoring evaluation or neglecting privacy. Early-career developers can add AI features to familiar applications and build interview examples. " +
+      ragComparison,
   ],
   [
     "clinic",

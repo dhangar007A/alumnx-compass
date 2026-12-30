@@ -84,11 +84,12 @@ const cases: Scenario[] = [
   [["Is travel covered in the Accelerator fee?"], "missing"],
   [["What are the office hours of the visa desk?"], "missing"],
 ];
-const review = process.argv.includes("--review");
+const suite = process.argv.includes("--grounding") ? "grounding" : "review";
+const review = process.argv.includes("--review") || suite === "grounding";
 const additional: Scenario[] = review
   ? (
       JSON.parse(
-        readFileSync(new URL("./review.json", import.meta.url), "utf8"),
+        readFileSync(new URL("./" + suite + ".json", import.meta.url), "utf8"),
       ) as [string[], string, string[]][]
     ).map(([prompts, id, facts]) => [
       prompts,
@@ -119,7 +120,10 @@ for (const [prompts, target, ...facts] of review ? additional : cases) {
     target === "missing"
       ? {
           abstentions:
-            !!reply.missing && reply.topic === "Other" && !ids.length,
+            !!reply.missing &&
+            reply.topic === "Other" &&
+            !ids.length &&
+            facts.every((f) => f.test(reply.answer)),
         }
       : target === "clarify"
         ? {
@@ -129,7 +133,15 @@ for (const [prompts, target, ...facts] of review ? additional : cases) {
               facts.every((f) => f.test(reply.answer)),
           }
         : {
-            sources: target.split(" ").every((id) => ids.includes(id)),
+            sources: target.split(" ").every((ref) => {
+              const [id, page] = ref.split("@");
+              return reply.sources?.some(
+                (s) =>
+                  s.id === id &&
+                  !!s.excerpt &&
+                  (!page || s.page === Number(page)),
+              );
+            }),
             facts: !reply.missing && facts.every((f) => f.test(reply.answer)),
           };
   checks.scenarios = Object.values(checks).every(Boolean);
