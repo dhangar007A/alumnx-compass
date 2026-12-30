@@ -1,0 +1,82 @@
+[
+  {
+    "profile":{"targetRole":"Backend Engineer","years":2,"skills":["NodeJS","Postgres","TypeScript","Docker","REST","Excel"]},
+    "filter":"Remote only",
+    "excluded":[4,8],
+    "useful":[1,5,6],
+    "rows":[
+      ["Backend Engineer","Node.js, PostgreSQL, TypeScript, Redis","2 years","Remote","Delhi"],
+      ["Customer Support Associate","Excel","6 months","Remote","Pune"],
+      ["DevOps Engineer","Docker, AWS, Kubernetes","2 years","Remote","Pune"],
+      ["Backend Engineer","Node.js, TypeScript","1 year","Hybrid","Pune"],
+      ["Backend Engineer II","Node.js, PostgreSQL, TypeScript, Docker, REST APIs","3 years","Remote","Pune"],
+      ["API Developer","Node.js, REST, PostgreSQL","18 months","Remote","Delhi"],
+      ["Senior Backend Engineer","NodeJS, Docker, PostgreSQL","7 years","Remote","Delhi"],
+      ["Backend Developer","NodeJS, Docker","2 years","Unspecified","India"]
+    ]
+  },
+  {
+    "profile":{"targetRole":"Frontend Developer","years":0.5,"skills":["React","TS","JavaScript","CSS","HTML","Git"]},
+    "filter":"Only in Bangalore",
+    "excluded":[2,7],
+    "useful":[1,4,6],
+    "rows":[
+      ["React Developer","React.js, JS, CSS","Fresher","Hybrid","Bengaluru"],
+      ["Frontend Developer","React, TypeScript","Fresher","Remote","India"],
+      ["Test Automation Engineer","JavaScript, Git","Fresher","Onsite","Bangalore"],
+      ["UI Developer","HTML, CSS, React, Figma","6 months","Onsite","Bengaluru"],
+      ["Frontend Engineer","Angular, RxJS, Java","Fresher","Remote","Bengaluru"],
+      ["Front-end Developer","ReactJS, TypeScript, CSS","1 year","Hybrid","Bengaluru"],
+      ["UI Developer","HTML, CSS","Fresher","Onsite","Chennai"],
+      ["Marketing Assistant","HTML","Fresher","Hybrid","Bengaluru"]
+    ]
+  },
+  {
+    "profile":{"targetRole":"Data Analyst","years":2,"skills":["SQL","Excel","Python","Power BI","Tableau"]},
+    "filter":"Hybrid or onsite in Pune",
+    "excluded":[3,7],
+    "useful":[2,5,6],
+    "rows":[
+      ["Data Engineer","SQL, Python","2 years","Hybrid","Pune"],
+      ["Data Analyst","Power BI, SQL, Excel","2 years","Hybrid","Pune"],
+      ["BI Analyst","Tableau, SQL","1 year","Remote","Pune"],
+      ["Financial Analyst","Excel","1 year","Onsite","Pune"],
+      ["Business Intelligence Analyst","SQL, Tableau, Power BI, DAX","18 months","On-site","Pune"],
+      ["Data Analyst II","SQL, Excel, Python","2.5 years","Hybrid","Pune"],
+      ["Data Analyst","SQL, Excel","1 year","Hybrid","Mumbai"],
+      ["Data Entry Operator","Excel","1 year","Onsite","Pune"]
+    ]
+  },
+  {
+    "profile":{"targetRole":"Forward Deployed Engineer","years":3,"skills":["Python","RAG","MCP","LangChain","SQL","Docker"]},
+    "filter":"Non-remote only",
+    "excluded":[1,8],
+    "useful":[2,3,6],
+    "rows":[
+      ["FDE","Python, MCP","2 years","Remote","Hyderabad"],
+      ["Forward-Deployed Software Engineer","Python, MCP, SQL","2 years","Onsite","Hyderabad"],
+      ["AI FDE","Python, LangChain, RAG, Kubernetes","3 years","Hybrid","Delhi"],
+      ["AI Engineer","Python, RAG, LangChain","2 years","Hybrid","Hyderabad"],
+      ["Technical Support Analyst","SQL","2 years","Hybrid","Delhi"],
+      ["Forward Deployed Engineer","Python, Model Context Protocol, RAG, Docker","4 years","Onsite","Mumbai"],
+      ["Solutions Architect","AWS, Terraform","6 years","Onsite","Delhi"],
+      ["Forward Deployed Engineer","Python, Docker","2 years","Unknown","Pune"]
+    ]
+  },
+  {
+    "profile":{"targetRole":"DevOps Engineer","years":4,"skills":["AWS","Kubernetes","Docker","Terraform","CI/CD","Linux","Python"]},
+    "filter":"Remote or hybrid",
+    "excluded":[5,8],
+    "useful":[1,3,7],
+    "rows":[
+      ["Cloud Infrastructure Engineer","AWS, K8s, Terraform","3 years","Hybrid","Mumbai"],
+      ["Cloud Sales Executive","AWS","1 year","Remote","Delhi"],
+      ["Site Reliability Engineer","Linux, Kubernetes, Python, Prometheus","4 years","Remote","Pune"],
+      ["Backend Developer","Python, Docker, Linux","2 years","Remote","Delhi"],
+      ["DevOps Engineer","AWS, Docker","2 years","Onsite","Delhi"],
+      ["DevOps Engineer","Azure, Jenkins, PowerShell","3 years","Hybrid","Delhi"],
+      ["Platform Engineer","Terraform, Docker, CI/CD, Kubernetes","5 years","Hybrid","Pune"],
+      ["SRE","Linux, Terraform","2 years","Unknown","Pune"]
+    ]
+  }
+]

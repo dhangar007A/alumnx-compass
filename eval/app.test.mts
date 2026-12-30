@@ -586,6 +586,66 @@ test("city and work mode constraints survive follow-ups without another search",
   assert.equal(waiting.awaitingKeyword, true);
   assert.deepEqual(waiting.cities, ["Hyderabad"]);
 });
+test("chat explains a filtered stretch with the exact gap while keyword search keeps portal order", async () => {
+  const seed: Turn = {
+    id: "origin",
+    created: "",
+    question: "",
+    answer: "",
+    topic: "Jobs",
+    keyword: "API",
+    allJobs: [
+      {
+        title: "Support Associate",
+        workMode: "remote",
+        requiredSkills: ["Excel"],
+        url: "https://example.org/a",
+      },
+      {
+        title: "API Developer",
+        workMode: "remote",
+        requiredSkills: ["Node.js", "REST APIs"],
+        experienceText: "18 months",
+        url: "https://example.org/b",
+      },
+      {
+        title: "Backend Engineer",
+        workMode: "onsite",
+        requiredSkills: ["NodeJS", "REST"],
+        minYears: 1,
+        url: "https://example.org/c",
+      },
+    ],
+  };
+  const keyword = await respond("Remote only", [seed], undefined, false);
+  assert.deepEqual(
+    keyword.jobs?.map((x) => x.job.title),
+    ["Support Associate", "API Developer"],
+  );
+  assert.ok(keyword.jobs?.every((x) => !x.points && x.group === "search"));
+  seed.profile = {
+    targetRole: "Backend developer",
+    skills: ["NodeJS", "Excel", "REST"],
+    years: 1,
+  };
+  const remote = await respond("Remote only", [seed], undefined, false);
+  const follow = await respond(
+    "Why this job?",
+    [{ ...seed, ...remote }],
+    undefined,
+    false,
+  );
+  assert.equal(follow.jobs?.length, 2);
+  assert.match(
+    follow.answer,
+    /API Developer.*Stretch role.*2 of 2 listed skills.*6 months below/,
+  );
+  assert.equal(follow.jobs?.[0].points?.experience, 0);
+  assert.deepEqual(
+    follow.allJobs?.map((j) => j.url),
+    seed.allJobs?.map((j) => j.url),
+  );
+});
 test("portal units, ranges and onsite spellings preserve eligibility", () => {
   const listing = (duration: string) =>
     parseJobs(

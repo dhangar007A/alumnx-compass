@@ -35,7 +35,19 @@ The [profile parser](src/domain/profile.mts) recognizes common skill aliases and
 
 Work-mode filters support alternatives and exclusions. “Remote or hybrid” keeps both modes. Following that with “exclude remote” keeps only hybrid roles. A mode filter excludes unspecified listings. Conflicting filters prompt the user to choose a mode. “All modes” keeps the city filter and “show all jobs” clears both.
 
-The [ranker](src/domain/ranking.mts) checks URLs and removes duplicates. Keyword results keep the portal order. For a reviewed profile, the ranker groups listings as relevant, stretch or unverified, then scores skill overlap (up to 60 points), role (25) and experience (15) within each group. The point total determines display order within a group. The match explanation shows the three point contributions. A remote-only filter excludes listings with unknown work mode. The controller extracts supported [city names and aliases](src/domain/locations.mts) from the query and applies them to the returned shortlist. Cities use OR within a query. City and work mode combine with AND. Follow-ups reuse the stored shortlist until cleared or replaced. Users decide whether to follow the original application link.
+The [ranker](src/domain/ranking.mts) checks URLs and removes duplicates. Keyword results keep the portal order. The controller applies supported [city names and aliases](src/domain/locations.mts) and work modes to the shortlist. Cities use OR within a query. City and work mode combine with AND. Follow-ups reuse the stored listings. Users decide whether to follow the original application link.
+
+### Profile ranking
+
+The controller compares the reviewed target with the listing title using [role families](src/domain/roles.mts). A direct match requires the same recognized family and evidence for at least half of a nonempty list of required skills. It ranks five groups in order.
+
+1. Direct matches with no known experience shortfall. Missing experience stays explicitly unverified.
+2. Direct matches that fall short by 1–12 months. These display as stretch roles with the exact gap.
+3. Transferable or partial skill matches with no known experience shortfall.
+4. Other stretch roles with some skill overlap and a known experience gap.
+5. Listings with no confirmed skill overlap, including those with no listed requirements.
+
+Within each group, skill coverage contributes up to 60 points, role agreement 25 and meeting a stated experience minimum 15. Ties favor more confirmed skills and finally the original order. Chat and job cards share the [explanation logic](src/domain/match.mts). The half-coverage and 12-month cutoffs are product choices. The employer’s stated minimum still applies. See the [offline comparison](eval/README.md#job-recommendations).
 
 ## State and service boundaries
 

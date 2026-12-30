@@ -11,6 +11,7 @@ From the [project root](../README.md), install dependencies with `npm ci`.
 | `npm run verify` | Build, run Node and answer checks, then benchmark the bundled index. |
 | `npm run eval:review` | Run the second set of 24 offline review questions against the active index. |
 | `npm run eval:grounding` | Check 24 conversations covering source pages, subject changes, unknown terms and ambiguous follow-ups. |
+| `npm run eval:jobs` | Compare the top three recommendations with the original fictional listing order and verify city and work-mode filters. |
 | `npm run eval:quality` | Run 25 offline scenarios covering facts, citations, follow-ups, abstention and clarification. |
 | `npm run eval` | Compare plain BM25 with BM25 plus aliases on the bundled notes. |
 | `npm run eval:full` | Repeat on the optional local index after `npm run knowledge`. |
@@ -72,6 +73,23 @@ The [grounding suite](grounding.json) checks 13 answers against their expected f
 | Local | 6/24 | 24/24 | 13/13 | 13/13 | 8/8 | 3/3 |
 
 The browser suite checks that an active week survives a reload and clears after a topic change. Separate unit and simulated-provider tests cover reversed claims, swapped entities, amounts, units, clipped quotations, extra sentences and usage accounting after rejection. The offline scenarios exercise the controller. Measuring live model quality requires separate unseen questions and human review.
+
+## Job recommendations
+
+The [job benchmark](jobs.mts) uses [five fictional profiles and 40 listings](jobs.json). Each case has eight rows in a fixed order, two explicit exclusions and three positions labelled useful before the baseline run. Positions start at 1. A useful listing targets the requested work, has substantial skill overlap and either meets the experience requirement or falls short by at most a year. This measures whether a role is worth reviewing, including close stretches. It does not establish eligibility.
+
+The benchmark formats the rows as portal text, runs the actual parser and applies the chat filter to a stored shortlist. It compares the result against the same eligible rows in their original order. The score counts labelled jobs among the first three. The complete eligible set must match the expected IDs, so dropping a valid listing also fails the test.
+
+| Target | Original fixture order | Compass at `dc29142` | Revised Compass |
+|---|---:|---:|---:|
+| Backend engineer | 1/3 | 2/3 | 3/3 |
+| Frontend developer | 2/3 | 1/3 | 3/3 |
+| Data analyst | 1/3 | 1/3 | 3/3 |
+| Forward deployed engineer | 2/3 | 2/3 | 3/3 |
+| DevOps engineer | 2/3 | 1/3 | 3/3 |
+| **Useful recommendations** | **8/15** | **7/15** | **15/15** |
+
+Both Compass versions retained all 30 eligible rows with zero filter violations. The developer-authored labels and examples informed the ranking rules. This is a regression benchmark with simulated input order. It cannot measure improvement over a live portal or predict hiring outcomes. Independent labels on unseen listings would be needed to estimate real-world relevance.
 
 ## Runtime measurements
 

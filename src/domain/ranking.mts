@@ -1,3 +1,4 @@
+import { roleFor } from "./roles.mts";
 import { inCity } from "./locations.mts";
 /** Pure ranking over normalized evidence. No assumptions about the remote wire format. */
 export type Profile = {
@@ -19,6 +20,8 @@ export type Listing = {
 };
 const clean = (s: string) => s.trim().toLowerCase().replace(/\s+/g, " ");
 const aliases = new Map([
+  ["rest api", "rest"],
+  ["rest apis", "rest"],
   ["nodejs", "node.js"],
   ["node js", "node.js"],
   ["js", "javascript"],
@@ -56,51 +59,63 @@ function portalLink(url: string) {
   }
 }
 
-export function rank(profile: Profile, listings: Listing[]) {
-  const evidence = new Set(profile.skills.map(canonical).filter(Boolean));
+export function uniqueListings<T extends Listing>(listings: T[]) {
   const seen = new Set<string>();
-  const ranked = [];
-  for (const job of listings) {
-    if (!portalLink(job.url) || !job.title.trim()) continue;
-    if (profile.remoteOnly && job.workMode !== "remote") continue;
-    if (
-      profile.cityOnly &&
-      !inCity(job.location ?? job.city ?? "", profile.cityOnly)
-    )
-      continue;
+  return listings.filter((job) => {
+    if (!portalLink(job.url) || !job.title.trim()) return false;
     const key = new URL(job.url);
     key.hash = "";
-    if (seen.has(key.href)) continue;
+    if (seen.has(key.href)) return false;
     seen.add(key.href);
+    return true;
+  });
+}
+
+export function rank<T extends Listing>(profile: Profile, listings: T[]) {
+  const evidence = new Set(profile.skills.map(canonical).filter(Boolean));
+  const target = roleFor(profile.targetRole ?? "");
+  const eligible = listings.filter(
+    (job) =>
+      (!profile.remoteOnly || job.workMode === "remote") &&
+      (!profile.cityOnly ||
+        inCity(job.location ?? job.city ?? "", profile.cityOnly)),
+  );
+  const ranked = uniqueListings(eligible).map((job) => {
     const required = [
       ...new Set((job.requiredSkills ?? []).map(canonical).filter(Boolean)),
     ];
     const matched = required.filter((s) => evidence.has(s));
     const unverified = required.filter((s) => !evidence.has(s));
-    const role =
-      profile.targetRole && job.role
-        ? clean(profile.targetRole) === clean(job.role)
-        : null;
-    const experience =
+    const family = roleFor(job.title) ?? roleFor(job.role ?? "");
+    const role = target && family ? target === family : null;
+    const gapMonths =
       profile.years == null || job.minYears == null
-        ? "unknown"
-        : Math.round(profile.years * 12) >= Math.round(job.minYears * 12)
-          ? "meets"
-          : "below";
+        ? undefined
+        : Math.max(
+            0,
+            Math.round(job.minYears * 12) - Math.round(profile.years * 12),
+          );
+    const experience =
+      gapMonths == null ? "unknown" : gapMonths ? "below" : "meets";
     const points = {
       skills: required.length ? (60 * matched.length) / required.length : 0,
       role: role ? 25 : 0,
       experience: experience === "meets" ? 15 : 0,
     };
-    // Experience alone is insufficient evidence of relevance.
-    const group =
-      !matched.length && !role
-        ? "unverified"
-        : experience === "below"
-          ? "stretch"
-          : "relevant";
+    // A direct match needs a matching role and at least half the skill list.
+    // A near stretch keeps its place ahead of cross-role suggestions.
+    const aligned = role === true && matched.length * 2 >= required.length;
+    const group = !matched.length
+      ? "unverified"
+      : experience === "below"
+        ? "stretch"
+        : aligned
+          ? "relevant"
+          : "transferable";
+    const nearStretch =
+      group === "stretch" && aligned && gapMonths != null && gapMonths <= 12;
     const total = points.skills + points.role + points.experience;
-    ranked.push({
+    return {
       job,
       matched,
       unverified,
@@ -108,16 +123,26 @@ export function rank(profile: Profile, listings: Listing[]) {
       role,
       experience,
       points,
+      gapMonths,
+      nearStretch,
+      family,
+      target,
       total,
       group,
-    });
+    };
+  });
+  function priority(item: (typeof ranked)[number]) {
+    if (item.group === "relevant") return 0;
+    if (item.nearStretch) return 1;
+    if (item.group === "transferable") return 2;
+    if (item.group === "stretch") return 3;
+    return 4;
   }
-  const order = ["relevant", "stretch", "unverified"];
+  // Stable sorting preserves portal order when the evidence is identical.
   return ranked.sort(
     (a, b) =>
-      order.indexOf(a.group) - order.indexOf(b.group) ||
+      priority(a) - priority(b) ||
       b.total - a.total ||
-      b.matched.length - a.matched.length ||
-      a.job.url.localeCompare(b.job.url),
+      b.matched.length - a.matched.length,
   );
 }

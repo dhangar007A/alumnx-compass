@@ -126,7 +126,7 @@ export function extractProfile(text: string) {
       /\b(?:B\.?\s?Tech|M\.?\s?Tech|B\.?Sc|M\.?Sc|BCA|MCA|MBA|PhD|Bachelors?|Masters?|B\.E)\b/i,
     )?.[0];
   const targetRole = text.match(
-    /\b(?:forward[ -]?deployed(?: software)?|full[ -]?stack|front[ -]?end|back[ -]?end|AI|ML|software|data|cloud|DevOps|machine learning)\s+(engineer|developer|analyst|scientist)\b/i,
+    /\b(?:FDE|SRE|(?:forward[ -]?deployed(?: software)?|full[ -]?stack|front[ -]?end|back[ -]?end|AI|ML|software|data|cloud(?: infrastructure)?|DevOps|machine learning|business intelligence|BI|site reliability|platform|UI|API)\s+(?:engineer|developer|analyst|scientist))\b/i,
   )?.[0];
   const experience = experienceEstimate(text);
   return {

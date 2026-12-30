@@ -9,6 +9,10 @@ export type Result = {
   matched: string[];
   unverified: string[];
   group: string;
+  family?: string;
+  target?: string;
+  gapMonths?: number;
+  nearStretch?: boolean;
   role?: boolean | null;
   points?: { skills: number; role: number; experience: number };
   experience: string;

@@ -12,6 +12,7 @@ import {
   PencilLine,
   Building2,
 } from "lucide-react";
+import { matchInfo } from "../domain/match.mts";
 import { inCity } from "../domain/locations.mts";
 import type { Result, Turn, Candidate } from "../shared.mts";
 
@@ -30,8 +31,11 @@ const knownNames: Record<string, string> = {
   langgraph: "LangGraph",
   fastapi: "FastAPI",
   "rest apis": "REST APIs",
-  aws: "AWS",
+  rest: "REST",
+  "power bi": "Power BI",
+  "next.js": "Next.js",
   "ci/cd": "CI/CD",
+  aws: "AWS",
   react: "React",
   ai: "AI",
 };
@@ -49,6 +53,7 @@ export function JobCard({
 }: { item: Result; learn?: (s: string) => void } & SavedProps) {
   const { job, matched, unverified, experience, group } = item;
   const booked = saved.has(job.url);
+  const info = matchInfo(item);
   const gap =
     learn &&
     unverified.find((s) =>
@@ -93,6 +98,12 @@ export function JobCard({
         )}
         {job.workMode && <span className="tag">{display(job.workMode)}</span>}
       </div>
+      {item.points && (
+        <div className="matchSummary">
+          <span className={"fitBadge " + group}>{info.label}</span>
+          <span>{info.requirement}</span>
+        </div>
+      )}
       {matched.length + unverified.length > 0 && (
         <>
           <div className="matchHeader">
@@ -114,16 +125,16 @@ export function JobCard({
           </div>
         </>
       )}
-      {group === "stretch" ? (
-        <small>Stretch role · Below the listed minimum experience</small>
-      ) : group === "unverified" ? (
-        <small>Limited evidence of fit</small>
-      ) : (
-        experience === "meets" && <small>Meets minimum experience</small>
-      )}
       {item.points && (
-        <details className="matchReason">
+        <details
+          className="matchReason"
+          onToggle={(e) => {
+            if (e.currentTarget.open)
+              e.currentTarget.scrollIntoView({ block: "nearest" });
+          }}
+        >
           <summary>Why this match?</summary>
+          <p>{info.rationale}</p>
           <div>
             <span>
               {matched.length + unverified.length
@@ -153,8 +164,8 @@ export function JobCard({
             <b>{item.points.experience} / 15</b>
           </div>
           <small>
-            Points order jobs within each group. Unconfirmed skills earn no
-            points. These scores don’t predict hiring.
+            Points sort jobs within each group. Unconfirmed skills earn no
+            points. Scores don’t predict hiring.
           </small>
         </details>
       )}
@@ -181,8 +192,9 @@ export function JobCards({
   const jobs = turn.jobs!;
   const [mode, setMode] = useState(""),
     [filter, setFilter] = useState(""),
+    [fit, setFit] = useState(""),
     [top, setTop] = useState(3);
-  const results = jobs.filter(
+  const filtered = jobs.filter(
     ({ job }) =>
       (!mode || job.workMode === mode) &&
       (inCity(job.location ?? job.city ?? "", filter) ||
@@ -191,6 +203,19 @@ export function JobCards({
           .toLowerCase()
           .includes(filter.trim().toLowerCase())),
   );
+  const results = filtered.filter((item) => !fit || item.group === fit);
+  const groups = [
+    ["relevant", "Role match"],
+    ["stretch", "Stretch"],
+    ["transferable", "Skill overlap"],
+    ["unverified", "Limited evidence"],
+  ]
+    .map(([id, label]) => ({
+      id,
+      label,
+      count: filtered.filter((item) => item.group === id).length,
+    }))
+    .filter((g) => g.count || g.id === fit);
   return (
     <div className="joblist">
       <div className="jobControls">
@@ -231,6 +256,29 @@ export function JobCards({
           </select>
         </label>
       </div>
+      {turn.profile && (groups.length > 1 || fit) && (
+        <div
+          role="group"
+          aria-label="Filter by match type"
+          className="fitFilters"
+        >
+          {[{ id: "", label: "All", count: filtered.length }, ...groups].map(
+            ({ id, label, count }) => (
+              <button
+                key={id}
+                type="button"
+                aria-pressed={fit === id}
+                onClick={() => {
+                  setFit(id);
+                  setTop(3);
+                }}
+              >
+                {label} <span>{count}</span>
+              </button>
+            ),
+          )}
+        </div>
+      )}
       {results.slice(0, top).map((item) => (
         <JobCard key={item.job.url} item={item} learn={learn} {...saved} />
       ))}
@@ -240,6 +288,7 @@ export function JobCards({
           <button
             onClick={() => {
               setMode("");
+              setFit("");
               setFilter("");
             }}
           >

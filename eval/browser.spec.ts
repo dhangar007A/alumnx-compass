@@ -1,5 +1,115 @@
 import { test, expect } from "@playwright/test";
+import { rank } from "../src/domain/ranking.mts";
 test.use({ channel: "chrome" });
+test("ranked cards explain a stretch and combine match, city and mode filters", async ({
+  page,
+}) => {
+  const profile = {
+    skills: ["Python", "SQL", "Docker", "Excel"],
+    years: 1.5,
+    targetRole: "Backend Developer",
+  };
+  const base = {
+    title: "Backend Engineer",
+    company: "Example Labs",
+    location: "Bengaluru",
+    workMode: "remote" as const,
+    requiredSkills: ["Python", "SQL", "Docker", "MCP"],
+    minYears: 1,
+    experienceText: "1 year",
+  };
+  const jobs = rank(profile, [
+    { ...base, url: "https://example.org/1" },
+    {
+      ...base,
+      title: "Support Associate",
+      url: "https://example.org/2",
+      requiredSkills: ["Excel"],
+    },
+    {
+      ...base,
+      title: "API Developer",
+      url: "https://example.org/3",
+      minYears: 2,
+      experienceText: "2 years",
+    },
+    {
+      ...base,
+      title: "Python Engineer",
+      url: "https://example.org/4",
+      requiredSkills: ["Java"],
+    },
+    {
+      ...base,
+      title: "Backend Developer",
+      url: "https://example.org/5",
+      minYears: 4,
+      experienceText: "4 years",
+      location: "Pune",
+      workMode: "hybrid",
+    },
+  ]);
+  const created = new Date().toISOString();
+  const question = "Match my resume to Backend Developer jobs";
+  const turn = {
+    topic: "Jobs",
+    question,
+    answer: "I ranked the listings by skills, role and experience.",
+    id: "test",
+    profile,
+    jobs,
+    created,
+  };
+  await page.addInitScript(() => localStorage.setItem("thread", "example"));
+  await page.route("**/api/threads", (r) =>
+    r.fulfill({
+      json: {
+        threads: [
+          { id: "example", title: question, updated: created, turns: [turn] },
+        ],
+        saved: [],
+        gemini: false,
+        staff: false,
+        jobs: true,
+      },
+    }),
+  );
+  for (const width of [1366, 390, 320]) {
+    await page.setViewportSize({ width, height: width === 320 ? 690 : 844 });
+    await page.goto("/");
+    const list = page.locator(".joblist");
+    const cards = list.locator("article");
+    await expect(cards).toHaveCount(3);
+    await expect(cards.first()).toContainText("Role match");
+    await expect(cards.nth(1)).toContainText("6 months below");
+    await expect(cards.nth(2)).toContainText("Transferable skills");
+    await list.getByRole("button", { name: /Stretch 2/ }).click();
+    await expect(cards).toHaveCount(2);
+    await list.getByLabel("Work mode").selectOption("remote");
+    await list.getByLabel("Filter results").fill("Bangalore");
+    await expect(cards).toHaveCount(1);
+    await expect(cards.getByRole("link")).toHaveAttribute(
+      "href",
+      "https://example.org/3",
+    );
+    await cards.locator("summary").click();
+    await expect(cards).toContainText("at most one year");
+    await expect(cards).toContainText("0 / 15");
+    await expect(cards).toContainText("Where can I learn MCP?");
+    await expect(cards.locator(".matchReason")).toBeInViewport({ ratio: 0.99 });
+    expect(await list.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
+      true,
+    );
+    await page.screenshot({ path: "tmp/phase3-" + width + ".png" });
+    await list.getByLabel("Filter results").fill("Pune");
+    await expect(cards).toHaveCount(0);
+    await list.getByText("Clear filters").click();
+    await expect(cards).toHaveCount(3);
+    await list.getByRole("button", { name: /Limited evidence 1/ }).click();
+    await expect(cards).toHaveCount(1);
+    await expect(cards).toContainText("Limited evidence");
+  }
+});
 const fictionalResume =
   "Fictional Backend Engineer. 2 years of experience. B.Tech. Python, SQL, FastAPI, Docker.";
 test("successive PDF previews leave chat available and reject invalid PDFs", async ({

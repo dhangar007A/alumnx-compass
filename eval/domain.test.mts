@@ -1,4 +1,6 @@
 import { extractProfile } from "../src/domain/profile.mts";
+import { roleFor } from "../src/domain/roles.mts";
+import { matchInfo } from "../src/domain/match.mts";
 import { verifiesAnswer } from "../src/domain/evidence.mts";
 import { diagnostics } from "../src/domain/report.mts";
 import { test } from "node:test";
@@ -131,6 +133,94 @@ test("shows supported skills, unverified requirements and original URL", () => {
   assert.deepEqual(first.unverified, ["mcp"]);
   assert.deepEqual(first.points, { skills: 40, role: 25, experience: 15 });
   assert.equal(first.job.url, a.url);
+});
+test("a close backend stretch outranks an Excel-only support job", () => {
+  const support = {
+    title: "Customer Support",
+    url: "https://example.org/support",
+    requiredSkills: ["Excel"],
+    minYears: 1,
+  };
+  const target = { ...p, skills: [...p.skills, "Excel"] };
+  const near = { ...b, minYears: 3 };
+  const far = { ...c, minYears: 3 + 1 / 12 };
+  const rows = rank(target, [support, far, near]);
+  assert.deepEqual(
+    rows.map((x) => x.job),
+    [near, support, far],
+  );
+  assert.deepEqual(
+    rows.map((x) => x.gapMonths),
+    [12, 0, 13],
+  );
+  assert.deepEqual(
+    rows.map((x) => x.nearStretch),
+    [true, false, false],
+  );
+  assert.equal(matchInfo(rows[1]).label, "Transferable skills");
+  assert.match(matchInfo(rows[0]).requirement, /1 year below/);
+  assert.match(matchInfo(rows[2]).requirement, /1 year 1 month below/);
+});
+test("role alone cannot establish a match, and unknown experience remains explicit", () => {
+  const [empty] = rank(p, [{ ...b, requiredSkills: [] }]);
+  assert.equal(empty.group, "unverified");
+  const [zero] = rank(p, [{ ...b, requiredSkills: ["AWS"] }]);
+  assert.equal(zero.group, "unverified");
+  const [weak] = rank(p, [
+    { ...b, requiredSkills: ["React", "Java", "Spring"] },
+  ]);
+  assert.equal(matchInfo(weak).label, "Partial match");
+  const [half] = rank(p, [
+    { ...b, requiredSkills: ["React", "Java"], minYears: undefined },
+  ]);
+  assert.equal(half.group, "relevant");
+  assert.equal(half.gapMonths, undefined);
+  assert.equal(matchInfo(half).requirement, "Experience unverified");
+  const [unknown] = rank({ skills: p.skills }, [b]);
+  assert.equal(unknown.role, null);
+  assert.equal(unknown.group, "transferable");
+});
+test("preserves portal order across identical evidence and never mutates inputs", () => {
+  const jobs = [
+    { ...a, url: "https://example.org/z" },
+    { ...a, url: "https://example.org/a" },
+  ];
+  const before = structuredClone(jobs);
+  assert.deepEqual(
+    rank(p, jobs).map((row) => row.job),
+    before,
+  );
+  assert.deepEqual(jobs, before);
+});
+test("role families distinguish adjacent occupations and common abbreviations", () => {
+  for (const [left, right] of [
+    ["SRE", "Site Reliability Engineer"],
+    ["UI Developer", "Frontend Engineer"],
+    ["FDE", "Forward Deployed Engineer"],
+    ["Data Analyst", "BI Analyst"],
+    ["API Developer", "Backend Engineer"],
+  ]) {
+    assert.ok(roleFor(left), left);
+    assert.equal(roleFor(left), roleFor(right));
+    assert.equal(
+      roleFor(extractProfile(left + " with SQL and Docker").targetRole ?? ""),
+      roleFor(left),
+    );
+  }
+  for (const title of [
+    "Financial Analyst",
+    "Data Entry Operator",
+    "AI Product Manager",
+    "Cloud Sales Executive",
+    "React to customers",
+  ])
+    assert.equal(roleFor(title), undefined, title);
+  assert.notEqual(roleFor("Data Analyst"), roleFor("Data Engineer"));
+  assert.notEqual(roleFor("Data Scientist"), roleFor("Data Engineer"));
+  assert.notEqual(
+    roleFor("React Native Developer"),
+    roleFor("React Developer"),
+  );
 });
 test("remote only hides stronger local, hybrid and unknown locations", () => {
   const hybrid: Listing = {

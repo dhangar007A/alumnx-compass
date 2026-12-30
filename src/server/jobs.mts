@@ -2,22 +2,12 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { inCity, locations } from "../domain/locations.mts";
 import { minimumYears, experienceLabel } from "../domain/experience.mts";
-import { rank } from "../domain/ranking.mts";
-import type { Job, Candidate, Reply, Turn } from "../shared.mts";
+import { rank, uniqueListings } from "../domain/ranking.mts";
+import { roleFor } from "../domain/roles.mts";
+import { matchInfo } from "../domain/match.mts";
+import type { Job, Candidate, Reply, Turn, Result } from "../shared.mts";
 
-export function roleFor(text: string) {
-  return [
-    ["FDE", /\bfde\b|forward[ -]deployed (?:software )?engineer/i],
-    ["full stack", /full[ -]?stack/i],
-    ["frontend", /\b(?:front[ -]?end|react(?:js)?|angular)\b/i],
-    ["backend", /back[ -]?end|node\.?js|fastapi/i],
-    ["data science", /data scien/i],
-    ["data", /\bdata\b/i],
-    ["AI", /\b(ml|ai|llm)\b|machine learning/i],
-    ["DevOps", /devops|cloud/i],
-    ["software", /software|developer/i],
-  ].find(([, re]) => (re as RegExp).test(text))?.[0] as string | undefined;
-}
+export { roleFor };
 
 export function parseJobs(text: string) {
   const rows: Job[] = [];
@@ -268,21 +258,15 @@ export async function discover(
     const raw = refine
       ? previous!.allJobs!.map((job) => ({
           ...job,
-          role: roleFor(job.title) ?? job.role,
+          role: roleFor(job.title),
           minYears: job.experienceText
             ? minimumYears(job.experienceText)
             : job.minYears,
         }))
       : await searchPortal(keyword || "", candidate);
-    const normalized = {
-      ...candidate,
-      skills: candidate?.skills ?? [],
-      targetRole: roleFor(candidate?.targetRole || keyword || ""),
-    };
-    const safe = rank(normalized, raw);
-    const allJobs = candidate
-      ? safe.map((x) => x.job)
-      : raw.filter((j) => safe.some((x) => x.job === j));
+    // Keep a single portal-ordered pool for follow-ups. Only profile
+    // recommendations are scored, after the user's hard filters.
+    const allJobs = uniqueListings(raw);
     const filtered = allJobs.filter(
       (j) =>
         (!modes || (!!j.workMode && modes.includes(j.workMode))) &&
@@ -295,8 +279,8 @@ export async function discover(
     ]
       .filter(Boolean)
       .join(" ");
-    const jobs = candidate
-      ? rank(normalized, filtered)
+    const jobs: Result[] = candidate
+      ? rank(candidate, filtered)
       : filtered.map((job) => ({
           job,
           matched: [],
@@ -329,21 +313,21 @@ export async function discover(
           n +
           " listed skills match your profile."
         : "The listing gives no skill requirements.";
-      const exp =
-        first.experience === "unknown"
-          ? "I can’t compare experience."
-          : first.experience === "meets"
-            ? "You meet the listed minimum experience."
-            : "Your experience is below the listed minimum.";
-      answer = candidate
-        ? "For " +
-          first.job.title +
-          ", " +
-          skills +
-          " " +
-          exp +
-          " Expand “Why this match?” for the ranking breakdown."
-        : "These are in the portal’s original search order. Upload a resume for a personal comparison.";
+      if (candidate) {
+        const info = matchInfo(first);
+        answer = [
+          first.job.title + " · " + info.label + ".",
+          n ? skills : "",
+          info.rationale,
+          info.requirement + ".",
+          "Expand “Why this match?” for the ranking breakdown.",
+        ]
+          .filter(Boolean)
+          .join(" ");
+      } else {
+        answer =
+          "These are in the portal’s original search order. Upload a resume for a personal comparison.";
+      }
     }
     return {
       topic: "Jobs",

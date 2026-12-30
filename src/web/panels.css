@@ -182,10 +182,58 @@
   background: #dff6ec;
   color: #006e58;
 }
-.matchHeader {
-  padding-top: 11px;
+.fitFilters,
+.matchSummary {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.joblist .fitFilters button {
+  background: white;
+  border: 1px solid #d8e5e2;
+  border-radius: 20px;
+  padding: 6px 10px;
+  color: #385851;
+  font-size: 12px;
+}
+.fitFilters span {
+  font-variant-numeric: tabular-nums;
+}
+.joblist .fitFilters button[aria-pressed="true"] {
+  background: #076b59;
+  color: white;
+  border-color: #076b59;
+}
+.matchSummary {
   margin-top: 12px;
   border-top: 1px solid #e2ebe6;
+  padding-top: 12px;
+  gap: 6px 10px;
+  color: #44625b;
+  font-size: 12px;
+}
+.fitBadge {
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: #eef1f4;
+  color: #435665;
+  font-weight: 680;
+}
+.fitBadge.relevant {
+  background: #dff6ec;
+  color: #00634f;
+}
+.fitBadge.stretch {
+  background: #fff0d6;
+  color: #814704;
+}
+.fitBadge.transferable {
+  background: #e7efff;
+  color: #264e89;
+}
+.matchHeader {
+  margin-top: 9px;
   font-size: 12px;
   font-weight: 600;
   color: #435b58;
@@ -195,6 +243,7 @@
 }
 .job .matchReason {
   margin: 10px 0 4px;
+  scroll-margin-block: 14px;
   font-size: 13px;
   color: #365a53;
 }
@@ -205,9 +254,22 @@
 }
 .matchReason div {
   display: flex;
+  gap: 8px;
   justify-content: space-between;
   margin: 6px 0;
   font-variant-numeric: tabular-nums;
+}
+.matchReason b {
+  white-space: nowrap;
+}
+.job .matchReason p {
+  margin: 8px 0;
+  color: #365a53;
+  font-size: 13px;
+}
+.skills span {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .matchReason small {
   line-height: 1.5;
