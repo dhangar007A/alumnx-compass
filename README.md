@@ -20,7 +20,7 @@ Open [Compass on port 4173](http://127.0.0.1:4173). The dev command type-checks,
 ## Try a conversation
 
 1. Choose **Explore programs**, then ask “Does the cheaper one include mock interviews?” Open a source to check the answer. Ask about a refund policy to see how Compass handles gaps.
-2. With Alumnx connected, select **Find jobs** and search for Python. Filter the results by role, city or work mode. Try “only in Bangalore”, “remote only”, then “show all jobs”. These filters reuse up to 15 listings. A city or work mode must be stated in the listing.
+2. With Alumnx connected, select **Find jobs** and search for Python. Try “remote or hybrid”, then “exclude remote jobs” to keep only hybrid results. Try “only in Bangalore” to narrow the shortlist by city. “Show all jobs” clears the filters. These filters reuse up to 15 listings. A city or work mode must be stated in the listing.
 3. Choose **Review my resume**. Enter skills manually or upload a fictional PDF, DOC or DOCX up to 5 MB. Check extracted skills, experience and education before confirming. Open **Why this match?** to compare skills, role and experience, then bookmark a role in **Saved jobs**.
 4. Rate a reply. Open **Analytics** to compare ratings, response times and estimated usage costs. Change the date or chat filter and export the breakdown as CSV. Search previous chats with Ctrl+K.
 

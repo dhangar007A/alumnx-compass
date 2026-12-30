@@ -300,3 +300,148 @@ test("live jobs and fictional resume", async ({ page }) => {
     page.getByRole("button", { name: /Explore programs/ }),
   ).toBeEnabled();
 });
+test("resume preview keeps technical evidence and rejects ordinary or negated words", async ({
+  page,
+  request,
+}) => {
+  async function preview(text: string) {
+    await page.setContent("<p>" + text + "</p>");
+    const res = await request.post("/api/preview", {
+      multipart: {
+        file: {
+          name: "fictional.pdf",
+          mimeType: "application/pdf",
+          buffer: await page.pdf(),
+        },
+      },
+    });
+    expect(res.status()).toBe(200);
+    return res.json();
+  }
+  const p = await preview(
+    "B.E. Computer Science. 18 months of experience. I go to the office for go-to-market work. I have never worked with Kubernetes, but I use Docker. Skills: Vue.js, Node.js, JS, TS.",
+  );
+  expect(p.skills).not.toContain("Go");
+  expect(p.skills).not.toContain("Kubernetes");
+  expect(p.skills).toEqual(
+    expect.arrayContaining([
+      "JavaScript",
+      "TypeScript",
+      "Docker",
+      "Node.js",
+      "Vue",
+    ]),
+  );
+  expect(p.education).toBe("B.E.");
+  expect(p.years).toBe(1.5);
+  const q = await preview(
+    "Skills: Go, SQL. Built APIs using Go. No experience with MongoDB or AWS. I plan to learn React.",
+  );
+  expect(q.skills).toEqual(["Go", "SQL"]);
+});
+test("a dropped first reply is recovered from history without another POST", async ({
+  page,
+}) => {
+  await page.goto("/");
+  let sent = 0;
+  await page.route("**/api/turns", async (route) => {
+    sent++;
+    await route.fetch();
+    await route.abort("failed");
+  });
+  await page.getByRole("button", { name: /Explore programs/ }).click();
+  await expect(page.getByText(/six-week live program/)).toBeVisible();
+  expect(sent).toBe(1);
+  await page.reload();
+  await expect(page.locator(".answer")).toHaveCount(1);
+});
+test("manual retry keeps both IDs when the history check is offline", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const ask = page.getByLabel("Message Compass");
+  await page.getByRole("button", { name: /Explore programs/ }).click();
+  await expect(page.locator(".answer")).toHaveCount(1);
+  const payloads: { id: string; threadId: string }[] = [];
+  await page.route("**/api/threads", (route) => route.abort());
+  await page.route("**/api/turns", async (route) => {
+    payloads.push(route.request().postDataJSON());
+    const r = await route.fetch();
+    if (payloads.length === 1) await route.abort();
+    else await route.fulfill({ response: r });
+  });
+  await ask.fill("Compare Accelerator plans");
+  await ask.press("Enter");
+  await expect(page.getByRole("alert")).toBeVisible();
+  await ask.press("Enter");
+  await expect(page.locator(".answer")).toHaveCount(2);
+  expect(payloads[1]).toEqual(payloads[0]);
+  await ask.fill("Compare Accelerator plans");
+  await ask.press("Enter");
+  await expect(page.locator(".answer")).toHaveCount(3);
+  expect(payloads[2].id).not.toBe(payloads[0].id);
+});
+test("mobile retry reuses the reviewed profile without uploading a file again", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.setContent(
+    "<p>Example Applicant. Python, Docker. 5 months of experience.</p>",
+  );
+  const buffer = await page.pdf();
+  await page.goto("/");
+  let uploads = 0;
+  page.on("request", (r) => {
+    if (r.url().endsWith("/api/preview")) uploads++;
+  });
+  await page.locator("input[type=file]").setInputFiles({
+    name: "example.pdf",
+    mimeType: "application/pdf",
+    buffer,
+  });
+  await expect(
+    page.getByText(/Resume says “5 months of experience”/),
+  ).toBeVisible({
+    timeout: 12000,
+  });
+  await expect(page.getByLabel(/Skills,/)).toHaveValue("Python, Docker");
+  await page.screenshot({ path: "tmp/phase1-preview.png" });
+  await expect(page.getByText(/For matching · 5 months/)).toBeVisible();
+  const attempts: unknown[] = [];
+  await page.route("**/api/turns", async (route) => {
+    const body = route.request().postDataJSON();
+    attempts.push(body);
+    if (attempts.length === 1) return route.abort();
+    await route.fulfill({
+      json: {
+        id: body.threadId,
+        title: body.question,
+        updated: new Date().toISOString(),
+        turns: [
+          {
+            id: body.id,
+            question: body.question,
+            answer: "Test profile received",
+            topic: "Jobs",
+            created: new Date().toISOString(),
+          },
+        ],
+      },
+    });
+  });
+  await page.getByText("Confirm and search jobs").click();
+  const retry = page.getByRole("button", { name: "Retry profile search" });
+  await expect(retry).toBeVisible();
+  await page.screenshot({ path: "tmp/phase1-retry.png" });
+  await retry.click();
+  await expect(page.getByText("Test profile received")).toBeVisible();
+  expect(attempts).toHaveLength(2);
+  expect(attempts[1]).toEqual(attempts[0]);
+  expect(uploads).toBe(1);
+  expect(JSON.stringify(attempts)).not.toMatch(
+    /experienceEvidence|Example Applicant|Resume says/,
+  );
+  expect(attempts[1]).toMatchObject({
+    candidate: { skills: ["Python", "Docker"], years: 0.42 },
+  });
+});

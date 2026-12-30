@@ -10,6 +10,8 @@ Compass helps learners compare training options and find relevant openings in on
 
 The React client sends a question, a conversation ID and a unique turn ID to Fastify. The server scopes queries to a browser cookie, reloads the conversation and checks the turn ID before doing external work. A repeated ID returns the stored conversation. A per-chat lock prevents overlapping writes within the process.
 
+If a reply is lost, the client checks saved history for both IDs before offering a manual retry. Retrying reuses those IDs and the reviewed profile, if any. The pending request stays in memory only. Editing the draft, changing chats or reloading clears it. A new question gets a fresh turn ID.
+
 The [conversation agent](src/server/agent.mts) resolves references such as “the cheaper one” and keeps the active program or previous search available for follow-ups. It can answer a question, ask for a search keyword or call the job service. The browser receives the answer and its supporting sources or ranked listings.
 
 ### Program questions
@@ -26,6 +28,10 @@ The [knowledge prompt](src/server/agent.mts) limits the model to the supplied se
 The browser sends an upload to `POST /api/preview`. A separate Node worker parses text under a time limit and heap cap. The server returns an editable profile and discards file bytes. The worker shares the host operating system. For untrusted uploads at scale, isolate parsing in a separate service.
 
 Users can also enter skills manually. Confirming the profile sends selected fields to Alumnx Jobs. The [MCP client](src/server/jobs.mts) permits two read-only searches, `search_jobs_by_keyword` and `search_jobs_by_resume`. The personal connection URL stays on the server.
+
+The [profile parser](src/domain/profile.mts) recognizes common skill aliases and checks context for ambiguous words such as Go. It skips common denials and learning goals. The experience preview shows a matched duration or explains when it counted distinct months from dated employment. That supporting text stays out of search requests and chat history. The [experience parser](src/domain/experience.mts) compares requirements in whole months, preserves the original listing text for display and leaves unclear requirements unknown.
+
+Work-mode filters support alternatives and exclusions. “Remote or hybrid” keeps both modes. Following that with “exclude remote” keeps only hybrid roles. A mode filter excludes unspecified listings. Conflicting filters prompt the user to choose a mode. “All modes” keeps the city filter and “show all jobs” clears both.
 
 The [ranker](src/domain/ranking.mts) checks URLs and removes duplicates. Keyword results keep the portal order. For a reviewed profile, the ranker groups listings as relevant, stretch or unverified, then scores skill overlap (up to 60 points), role (25) and experience (15) within each group. The point total determines display order within a group. The match explanation shows the three point contributions. A remote-only filter excludes listings with unknown work mode. The controller extracts supported [city names and aliases](src/domain/locations.mts) from the query and applies them to the returned shortlist. Cities use OR within a query. City and work mode combine with AND. Follow-ups reuse the stored shortlist until cleared or replaced. Users decide whether to follow the original application link.
 

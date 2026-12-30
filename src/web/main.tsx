@@ -47,6 +47,7 @@ import {
 } from "../shared.mts";
 import "@fontsource-variable/inter";
 import "@fontsource-variable/manrope";
+import { experienceLabel } from "../domain/experience.mts";
 import Welcome from "./Welcome";
 import Analytics, { type Report, totals, ratings } from "./Analytics";
 import { JobCards, JobCard } from "./Jobs";
@@ -63,6 +64,16 @@ type Data = {
   saved: string[];
 };
 
+type ProfilePreview = Candidate & { experienceEvidence?: string };
+type TurnRequest = {
+  id: string;
+  threadId: string;
+  question: string;
+  allowModel: boolean;
+  candidate?: Candidate;
+};
+class RejectedInput extends Error {}
+
 async function api<T>(
   url: string,
   method = "GET",
@@ -72,25 +83,36 @@ async function api<T>(
   const file = body instanceof FormData;
   const r = await fetch("/api/" + url, {
     method,
+    signal: AbortSignal.timeout(90000),
     headers: {
       ...(file || !body ? {} : { "Content-Type": "application/json" }),
       ...(token ? { Authorization: "Bearer " + token } : {}),
     },
     body: file ? body : JSON.stringify(body),
   });
-  const result = await r
-    .json()
-    .catch(() => ({ error: "Cannot reach Compass. Please try again." }));
-  if (!r.ok) throw Error(result.error || "Something went wrong.");
+  const result = await r.json().catch(() => undefined);
+  if (!r.ok) {
+    const message =
+      result?.error || "Could not reach Compass. Please try again.";
+    if (
+      r.status >= 400 &&
+      r.status < 500 &&
+      ![408, 409, 429].includes(r.status)
+    )
+      throw new RejectedInput(message);
+    throw Error(message);
+  }
+  if (result == null) throw Error("Incomplete reply. Please try again.");
   return result;
 }
 const time = (date: string) =>
   new Date(date).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 const followUps = (turn: Turn) => {
+  if (turn.awaitingMode) return ["Remote only", "Hybrid only", "Onsite only"];
   if (turn.topic === "Jobs")
     return turn.jobs?.length
       ? [
-          turn.workMode || turn.cities?.length
+          turn.workModes?.length || turn.workMode || turn.cities?.length
             ? "Show all jobs"
             : "Remote only",
           "Why this job?",
@@ -99,7 +121,7 @@ const followUps = (turn: Turn) => {
         ? []
         : turn.awaitingKeyword
           ? ["Python", "React", "Data analyst"]
-          : turn.workMode || turn.cities?.length
+          : turn.workModes?.length || turn.workMode || turn.cities?.length
             ? ["Show all jobs"]
             : ["Find Python jobs", "Find React jobs"];
   if (turn.topic === "Pricing")
@@ -136,7 +158,7 @@ function App() {
     [pending, setPending] = useState(""),
     [error, setError] = useState("");
   const [modal, setModal] = useState(""),
-    [preview, setPreview] = useState<Candidate>(),
+    [preview, setPreview] = useState<ProfilePreview>(),
     [upload, setUpload] = useState(false);
   const [staff, setStaff] = useState<Report[]>(),
     [meter, setMeter] = useState<Meter[]>([]);
@@ -153,6 +175,8 @@ function App() {
       .includes(filter.toLowerCase()),
   );
   const dialog = useRef<HTMLDialogElement>(null);
+  // Keep the original IDs only in memory. No drafts or profiles in local storage.
+  const [unconfirmed, setUnconfirmed] = useState<TurnRequest>();
   const [marking, setMarking] = useState(false);
   const [jobQuery, setJobQuery] = useState("");
   const [drag, setDrag] = useState(false);
@@ -191,6 +215,7 @@ function App() {
     if (modal !== "analytics") setStaff(undefined);
   }, [modal]);
   function choose(id: string) {
+    setUnconfirmed(undefined);
     setActive(id);
     localStorage.setItem("thread", id);
     setDraft("");
@@ -247,33 +272,67 @@ function App() {
       threads: [t, ...d.threads.filter((row) => row.id !== t.id)],
     }));
   }
+  function acceptReply(row: Thread) {
+    save(row);
+    setActive(row.id);
+    localStorage.setItem("thread", row.id);
+  }
   async function send(text: string, candidate?: Candidate) {
     const q = text.trim();
     if (!q || busy) return;
+    const same =
+      unconfirmed?.question === q &&
+      unconfirmed.candidate === candidate &&
+      (!current || unconfirmed.threadId === current.id);
+    const request: TurnRequest = same
+      ? {
+          ...unconfirmed,
+          allowModel: unconfirmed.allowModel && allowModel,
+        }
+      : {
+          id: crypto.randomUUID(),
+          threadId: current?.id || crypto.randomUUID(),
+          question: q,
+          candidate,
+          allowModel: data.gemini && allowModel,
+        };
+    setUnconfirmed(undefined);
     setDraft("");
     setError("");
     setModal("");
     setPreview(undefined);
     setPending(q);
-    const threadId = current?.id || crypto.randomUUID();
     try {
-      const row = await api<Thread>("turns", "POST", {
-        id: crypto.randomUUID(),
-        threadId,
-        question: q,
-        allowModel: data.gemini && allowModel,
-        candidate,
-      });
-      save(row);
-      setActive(threadId);
-      localStorage.setItem("thread", threadId);
+      const row = await api<Thread>("turns", "POST", request);
+      acceptReply(row);
     } catch (e) {
-      setError((e as Error).message);
-      setDraft(q);
-      if (candidate) {
-        setPreview(candidate);
-        setModal("profile");
+      if (e instanceof RejectedInput) {
+        setError(e.message);
+        if (candidate) {
+          setPreview(candidate);
+          setModal("profile");
+        } else setDraft(q);
+        return;
       }
+      // A lost response may hide a committed turn. Reconcile first, never
+      // automatically repeat a chargeable request.
+      const latest = await api<Data>("threads").catch(() => undefined);
+      const saved = latest?.threads.find(
+        (t) =>
+          t.id === request.threadId && t.turns.some((m) => m.id === request.id),
+      );
+      if (saved) {
+        acceptReply(saved);
+        return;
+      }
+      setUnconfirmed(request);
+      setError(
+        e instanceof TypeError ||
+          (e instanceof Error && e.name === "TimeoutError")
+          ? "Couldn’t confirm delivery. Retry this message when connected."
+          : (e as Error).message,
+      );
+      if (!candidate) setDraft(q);
     } finally {
       setPending("");
       input.current?.focus();
@@ -312,7 +371,7 @@ function App() {
     const form = new FormData();
     form.append("resume", f);
     try {
-      setPreview(await api<Candidate>("preview", "POST", form));
+      setPreview(await api<ProfilePreview>("preview", "POST", form));
       setModal("profile");
     } catch (e) {
       setError((e as Error).message);
@@ -617,7 +676,21 @@ function App() {
         <footer>
           {error && (
             <div role="alert">
-              {error}
+              <span>{error}</span>
+              {unconfirmed && (
+                <button
+                  type="button"
+                  className="retryTurn"
+                  disabled={busy}
+                  onClick={() =>
+                    send(unconfirmed.question, unconfirmed.candidate)
+                  }
+                >
+                  {unconfirmed.candidate
+                    ? "Retry profile search"
+                    : "Retry message"}
+                </button>
+              )}
               <button aria-label="Dismiss" onClick={() => setError("")}>
                 <X />
               </button>
@@ -656,7 +729,14 @@ function App() {
               placeholder={upload ? "Reading your resume…" : "Message Compass…"}
               value={draft}
               maxLength={1500}
-              onChange={(e) => setDraft(e.target.value)}
+              readOnly={!!pending}
+              onChange={(e) => {
+                if (unconfirmed) {
+                  setUnconfirmed(undefined);
+                  setError("");
+                }
+                setDraft(e.target.value);
+              }}
               onKeyDown={(e) => {
                 if (
                   e.key === "Enter" &&
@@ -984,9 +1064,12 @@ function ProfileForm({
   candidate,
   submit,
 }: {
-  candidate: Candidate;
+  candidate: ProfilePreview;
   submit: (c: Candidate) => void;
 }) {
+  const [years, setYears] = useState(
+    candidate.years == null ? "" : String(Number(candidate.years.toFixed(2))),
+  );
   return (
     <form
       onSubmit={(e) => {
@@ -1037,10 +1120,17 @@ function ProfileForm({
           type="number"
           min="0"
           max="70"
-          step="0.1"
+          step="any"
           name="years"
-          defaultValue={candidate.years}
+          value={years}
+          onChange={(e) => setYears(e.target.value)}
         />
+        {candidate.experienceEvidence && (
+          <small>{candidate.experienceEvidence}</small>
+        )}
+        {years && Number(years) >= 0 && Number(years) <= 70 && (
+          <small>For matching · {experienceLabel(Number(years))}</small>
+        )}
       </label>
       <button className="primary">
         <ClipboardCheck />

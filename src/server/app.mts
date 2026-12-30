@@ -101,7 +101,15 @@ export async function createApp(test = false) {
   await app.register(multipart, {
     limits: { fileSize: 5 * 1024 * 1024, files: 1, parts: 1 },
   });
-  await app.register(rateLimit, { max: 160, timeWindow: 60000 });
+  await app.register(rateLimit, {
+    max: 160,
+    timeWindow: 60000,
+    // Each isolated browser context downloads the entire bundle from one IP.
+    allowList: (req) =>
+      process.env.COMPASS_TEST === "1" &&
+      process.env.NODE_ENV === "test" &&
+      req.url.startsWith("/assets/"),
+  });
   app.setErrorHandler((err: any, _, reply) => {
     const status = err instanceof z.ZodError ? 400 : err.statusCode || 500;
     reply.code(status).send({

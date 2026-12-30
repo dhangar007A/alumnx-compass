@@ -1,3 +1,4 @@
+import { extractProfile } from "../src/domain/profile.mts";
 import { diagnostics } from "../src/domain/report.mts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -82,6 +83,10 @@ test("deduplicates links from both searches and skill aliases within a listing",
   const rows = rank(p, [duplicate, a, { ...a, url: a.url + "#title" }]);
   assert.equal(rows.length, 1);
   assert.equal(rows[0].requiredCount, 1);
+  const vue = rank(extractProfile("Skills: Vue.js"), [
+    { ...a, requiredSkills: ["VueJS", "Vue.js"] },
+  ]);
+  assert.deepEqual(vue[0].matched, ["vue"]);
 });
 test("drops non-HTTPS, malformed or credential-bearing links", () => {
   assert.deepEqual(
@@ -184,4 +189,52 @@ test("diagnostics separate empty results and outages from unsupported answers", 
     Knowledge: { attempts: 3, flagged: 2, tokens: 210 },
     Sentiment: { attempts: 1, flagged: 1, tokens: 70 },
   });
+});
+test("negated skills stay excluded across wrapped lines without losing confirmed skills", () => {
+  for (const sentence of [
+    "I have never worked with Kubernetes",
+    "I have never\nworked with Kubernetes",
+    "I have never worked\nwith Kubernetes",
+    "I have never worked with\nKubernetes",
+    "I have never worked with\n\nKubernetes",
+    "No experience with\nKubernetes",
+  ]) {
+    const p = extractProfile(
+      sentence + ", but built APIs using Go. JS, TS, React.js, Node.js.",
+    );
+    assert.deepEqual(
+      p.skills,
+      ["JavaScript", "TypeScript", "Go", "React", "Node.js"],
+      sentence,
+    );
+  }
+  assert.deepEqual(
+    extractProfile("I go to the office. Go-to-market. Skills: SQL. Next.js")
+      .skills,
+    ["SQL", "Next.js"],
+  );
+  assert.deepEqual(
+    extractProfile(
+      "Backend developer. 2 years and 6 months of experience. B.E. Skills: Golang, AWS.",
+    ).skills,
+    ["Go", "AWS"],
+  );
+});
+test("experience evidence contains only a duration or the estimation method", () => {
+  const explicit = extractProfile(
+    "Alex Example, 18 months of industry experience at Example Corp.",
+  );
+  assert.equal(
+    explicit.experienceEvidence,
+    "Resume says “18 months of industry experience”",
+  );
+  const estimated = extractProfile(
+    "Experience\nExample Corp. Jan 2023 - May 2023",
+  );
+  assert.equal(estimated.years, 5 / 12);
+  assert.match(
+    estimated.experienceEvidence ?? "",
+    /^Estimated from employment dates/,
+  );
+  assert.equal(extractProfile("No dates").experienceEvidence, undefined);
 });

@@ -1,5 +1,54 @@
-// Infer a duration only from month ranges in the employment section.
-// Ignore education and project dates. Merge overlaps and allow profile corrections.
+// Keep the API in years for existing chats, but parse and compare in months.
+const amount = String.raw`\d{1,2}(?:\.\d{1,2})?`;
+const yearUnit = "years?|yrs?";
+const monthUnit = "months?|mos?|mths?";
+const unit = "(?:" + yearUnit + "|" + monthUnit + ")";
+const duration = new RegExp(
+  String.raw`\b(${amount})\s*\+?\s*(${unit})\b(?:\s*(?:and\s+|,\s*)?(${amount})\s*(${monthUnit})\b)?`,
+  "i",
+);
+const declared = new RegExp(
+  duration.source +
+    String.raw`(?:\s+of)?\s+(?:(?:professional|work|industry|relevant)\s+)?experience\b`,
+  "i",
+);
+const range = new RegExp(
+  String.raw`^(${amount})\s*(${unit})?\s*(?:[-–—]|to)\s*(${amount})\s*(${unit})\b`,
+  "i",
+);
+function monthsFor(value: string, unit: string) {
+  return Math.round(Number(value) * (/^m/i.test(unit) ? 1 : 12));
+}
+function yearsFromMatch(m: RegExpMatchArray) {
+  const total = monthsFor(m[1], m[2]) + Number(m[3] ?? 0);
+  return total <= 840 ? total / 12 : undefined;
+}
+export function minimumYears(raw?: string) {
+  if (!raw) return;
+  const text = raw
+    .trim()
+    .replace(/^(?:min(?:imum)?\.?\s*(?:of\s+|:\s*)?|at least\s+|from\s+)/i, "");
+  if (/^(?:freshers?|no experience required)\b/i.test(text)) return 0;
+  const bounds = text.match(range);
+  if (bounds) {
+    const low = monthsFor(bounds[1], bounds[2] || bounds[4]);
+    const high = monthsFor(bounds[3], bounds[4]);
+    return low <= high && low <= 840 ? low / 12 : undefined;
+  }
+  const m = text.match(duration);
+  if (m?.index === 0) return yearsFromMatch(m);
+}
+export function experienceLabel(years: number) {
+  const total = Math.round(years * 12),
+    whole = Math.floor(total / 12),
+    rest = total % 12;
+  const parts = [];
+  if (whole || !rest) parts.push(whole + (whole === 1 ? " year" : " years"));
+  if (rest) parts.push(rest + (rest === 1 ? " month" : " months"));
+  return parts.join(" ");
+}
+
+// Fallback to employment dates, merging overlaps and excluding education.
 const months = [
   "jan",
   "feb",
@@ -25,14 +74,18 @@ const dates = new RegExp(
 );
 const monthId = (month: string, year: string) =>
   Number(year) * 12 + months.indexOf(month.slice(0, 3).toLowerCase());
-export function yearsWorked(
-  text: string,
-  now = new Date(),
-): number | undefined {
-  const declared = text.match(
-    /\b(\d{1,2}(?:\.\d)?)\+?\s*(?:years?|yrs?)(?:\s+of)?\s+(?:(?:professional|work|industry|relevant)\s+)?experience/i,
-  );
-  if (declared && Number(declared[1]) <= 70) return Number(declared[1]);
+export function experienceEstimate(text: string, now = new Date()) {
+  const explicit = text.match(declared);
+  if (explicit) {
+    const years = yearsFromMatch(explicit);
+    // Only the duration pattern is eligible for preview, never the surrounding line.
+    if (years != null)
+      return {
+        years,
+        evidence: "Resume says “" + explicit[0].replace(/\s+/g, " ") + "”",
+      };
+    return;
+  }
   const body = text.split(
     /^\s*(?:(?:employment|work|professional|relevant|industry)\s+)?(?:experience|employment|work history|employment history)\s*:?\s*$/im,
   )[1];
@@ -48,5 +101,12 @@ export function yearsWorked(
     if (start > end || end > current || current - start >= 70 * 12) continue;
     for (let date = start; date <= end; date++) covered.add(date);
   }
-  return covered.size ? Math.floor((covered.size / 12) * 10) / 10 : undefined;
+  if (covered.size)
+    return {
+      years: covered.size / 12,
+      evidence: "Estimated from employment dates, counting each month once",
+    };
+}
+export function yearsWorked(text: string, now = new Date()) {
+  return experienceEstimate(text, now)?.years;
 }

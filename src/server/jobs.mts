@@ -1,16 +1,18 @@
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { inCity, locations } from "../domain/locations.mts";
+import { minimumYears, experienceLabel } from "../domain/experience.mts";
 import { rank } from "../domain/ranking.mts";
 import type { Job, Candidate, Reply, Turn } from "../shared.mts";
 
 export function roleFor(text: string) {
   return [
+    ["FDE", /\bfde\b|forward[ -]deployed (?:software )?engineer/i],
     ["full stack", /full[ -]?stack/i],
     ["frontend", /\b(?:front[ -]?end|react(?:js)?|angular)\b/i],
     ["backend", /back[ -]?end|node\.?js|fastapi/i],
     ["data science", /data scien/i],
-    ["data", /\b(?:data|analyst)\b/i],
+    ["data", /\bdata\b/i],
     ["AI", /\b(ml|ai|llm)\b|machine learning/i],
     ["DevOps", /devops|cloud/i],
     ["software", /software|developer/i],
@@ -43,14 +45,10 @@ export function parseJobs(text: string) {
         ? "hybrid"
         : /\bremote\b/i.test(mode)
           ? "remote"
-          : /office|onsite/i.test(mode)
+          : /\b(?:office|on[ -]?site)\b/i.test(mode)
             ? "onsite"
             : undefined,
-      minYears: exp?.match(/^\d+/)
-        ? parseInt(exp)
-        : /fresher/i.test(exp || "")
-          ? 0
-          : undefined,
+      minYears: minimumYears(exp),
       experienceText: exp,
       requiredSkills: field("Skills")
         ?.split(",")
@@ -92,7 +90,9 @@ export async function searchPortal(
         resumeText: [
           profile.targetRole,
           profile.education,
-          profile.years != null ? profile.years + " years experience" : "",
+          profile.years != null
+            ? experienceLabel(profile.years) + " experience"
+            : "",
           "Skills: " + profile.skills.join(", "),
         ]
           .filter(Boolean)
@@ -122,53 +122,95 @@ export async function searchPortal(
   }
 }
 
+type Mode = NonNullable<Job["workMode"]>;
+const allModes: Mode[] = ["remote", "hybrid", "onsite"];
+const modeTerm =
+  /\b(?:(non|not|no|except|exclude|excluding|without|avoid|don't want|do not want)[ -]+)?(remote|hybrid|on[ -]?site)\b/gi;
+
 export function searchTerms(q: string) {
   const places = locations(q);
-  let raw = q;
+  const include = new Set<Mode>(),
+    exclude = new Set<Mode>();
+  let lastEnd = -1,
+    negated = false;
+  let raw = q.replace(
+    modeTerm,
+    (
+      match: string,
+      negative: string | undefined,
+      word: string,
+      offset: number,
+    ) => {
+      const join = lastEnd < 0 ? "" : q.slice(lastEnd, offset);
+      negated = !!negative || (negated && /^\s*(?:,|and|or)\s*$/i.test(join));
+      lastEnd = offset + match.length;
+      const mode = word.replace(/[ -]/g, "").toLowerCase() as Mode;
+      (negated ? exclude : include).add(mode);
+      return " ";
+    },
+  );
   for (const place of places) raw = raw.replace(place.text, " ");
   const keyword = raw
     .replace(
-      /\b(please|me|show|find|for|are|there|any|can|you|search|jobs?|openings?|available|roles?|remote|only|hiring|positions?|opportunities|which|what|i am looking|on[ -]?site|hybrid|in|from|near|around|based|at|location|filter|now|about|or|and)\b/gi,
+      /\b(?:on (?:the )?alumnx (?:jobs? )?portal|i(?:'m| am) (?:a fresher )?looking|i (?:want|need)|looking|that|a|an|i|there|please|me|show|find|for|are|any|can|you|search|jobs?|openings?|available|roles?|only|hiring|positions?|opportunities|which|what|in|from|near|around|based|at|location|filter|now|about|or|and|but|either|modes?)\b/gi,
       " ",
     )
-    .replace(/[?!,]/g, "")
+    .replace(/[?!,]|\.(?=\s|$)/g, " ")
     .replace(/\s+/g, " ")
     .trim()
     .slice(0, 75);
   const cities = [...new Set(places.map((p) => p.name))];
-  const mode: Job["workMode"] = /\bremote\b/i.test(q)
-    ? "remote"
-    : /\bhybrid\b/i.test(q)
-      ? "hybrid"
-      : /\bon[ -]?site\b/i.test(q)
-        ? "onsite"
-        : undefined;
-  return { keyword, cities, mode };
+  const [mode] = include;
+  return {
+    keyword,
+    cities,
+    mode: include.size === 1 ? mode : undefined,
+    ...(include.size > 1 ? { modes: [...include] } : {}),
+    ...(exclude.size ? { excluded: [...exclude] } : {}),
+  };
 }
 
 export function searchIntent(q: string, previous?: Turn) {
-  const { keyword, cities, mode } = searchTerms(q);
+  const { keyword, cities, mode, modes, excluded } = searchTerms(q);
   const refine =
     !!previous?.allJobs &&
     (/^(?:show |filter |now )?(?:all (?:jobs|roles|locations|modes)|clear filters|show more|(?:why|explain) (?:this (?:job|role|match|listing)|these (?:jobs|roles|matches)|is this (?:job|role|listing) (?:first|recommended)|the match))[.!? ]*$/i.test(
       q,
     ) ||
-      (!keyword && (!!mode || cities.length > 0)));
-  const find =
-    /\b(jobs?|openings?|vacancies|internships?|positions?|roles?|hiring|opportunities)\b/i.test(
+      (!keyword && !!(mode || modes || excluded || cities.length)));
+  const informational =
+    /\b(?:opening (?:time|hours?)|office(?:'s)? opening|cost|fees?|prices?|charges?|salary|salaries)\b/i.test(
       q,
-    ) &&
-    !/guarantee|placement|difference|mean\b|curriculum|career advice|portal|interview prep|hiring managers?|referral|\bvs\.?\b|versus/i.test(
+    ) ||
+    /guarantee|placement|difference|mean\b|curriculum|career advice|interview prep|hiring managers?|referral|\bvs\.?\b|versus/i.test(
+      q,
+    ) ||
+    (/\bportal\b/i.test(q) &&
+      !/\b(?:find|search|show|openings?|hiring|vacancies)\b/i.test(q));
+  const find =
+    !informational &&
+    /\b(jobs?|openings?|vacancies|internships?|positions?|roles?|hiring|opportunities)\b/i.test(
       q,
     ) &&
     (!/\b(what|which|why|how|explain|compare|learn|become|describe)\b/i.test(
       q,
     ) ||
-      /\b(openings?|hiring|available|apply|vacancies|match|fit|suit|open roles?|open jobs?)\b/i.test(
+      /\b(openings?|hiring|available|apply|vacancies|match|fit|suit|open roles?|open jobs?|(?:what|which) (?:jobs|roles|positions) (?:are|can))\b/i.test(
         q,
       ));
   return { find, refine };
 }
+
+function resolveModes(terms: ReturnType<typeof searchTerms>, prior?: Turn) {
+  const previous =
+    prior?.workModes ?? (prior?.workMode ? [prior.workMode] : undefined);
+  const include = terms.modes ?? (terms.mode ? [terms.mode] : undefined);
+  const { excluded } = terms;
+  if (!excluded) return include ?? previous;
+  const allowed = include ?? previous ?? allModes;
+  return allowed.filter((mode) => !excluded.includes(mode));
+}
+
 export async function discover(
   q: string,
   profile?: Candidate,
@@ -183,30 +225,54 @@ export async function discover(
         "Please give me just the role or skill to search, without contact details. For example, “Find Python jobs”.",
     };
   const terms = searchTerms(q);
-  const keyword = refine ? previous?.keyword : terms.keyword;
+  const keyword = refine
+    ? previous?.keyword
+    : terms.keyword ||
+      (previous?.awaitingKeyword ? previous.keyword : undefined);
   const reset = /\b(all (jobs|roles)|clear filters)\b/i.test(q);
-  const mode =
-    terms.mode ??
-    (refine && !reset && !/all modes/i.test(q)
-      ? previous?.workMode
-      : undefined);
+  const carry =
+    !profile && (refine || previous?.awaitingKeyword) && !reset
+      ? previous
+      : undefined;
+  const modes = resolveModes(terms, /all modes/i.test(q) ? undefined : carry);
+  if (modes?.length === 0)
+    return {
+      topic: "Jobs",
+      answer:
+        "Those filters conflict. Which work mode should I use — remote, hybrid or onsite?",
+      awaitingKeyword: !refine,
+      awaitingMode: true,
+      keyword,
+      cities: terms.cities.length ? terms.cities : carry?.cities,
+    };
+  const mode = modes?.length === 1 ? modes[0] : undefined;
+  const modeLabel = modes?.join(" or ");
   const cities = terms.cities.length
     ? terms.cities
-    : refine && !reset && !/all locations/i.test(q)
-      ? previous?.cities
+    : !/all locations/i.test(q)
+      ? carry?.cities
       : undefined;
   if (!candidate && !keyword && !refine)
     return {
       topic: "Jobs",
       awaitingKeyword: true,
       workMode: mode,
+      workModes: modes,
       cities,
       answer:
         "Which role or skill should I search for? Try “Python jobs” or attach a resume for a personalized shortlist.",
     };
   try {
+    // Reparse older shortlists from their original labels on refinement.
+    // Saved history stays unchanged, even if it used an earlier parser.
     const raw = refine
-      ? previous!.allJobs!
+      ? previous!.allJobs!.map((job) => ({
+          ...job,
+          role: roleFor(job.title) ?? job.role,
+          minYears: job.experienceText
+            ? minimumYears(job.experienceText)
+            : job.minYears,
+        }))
       : await searchPortal(keyword || "", candidate);
     const normalized = {
       ...candidate,
@@ -219,12 +285,12 @@ export async function discover(
       : raw.filter((j) => safe.some((x) => x.job === j));
     const filtered = allJobs.filter(
       (j) =>
-        (!mode || j.workMode === mode) &&
+        (!modes || (!!j.workMode && modes.includes(j.workMode))) &&
         (!cities?.length ||
           cities.some((city) => inCity(j.location ?? j.city ?? "", city))),
     );
     const filters = [
-      mode,
+      modeLabel,
       cities?.length ? "in " + cities.join(" or ") : undefined,
     ]
       .filter(Boolean)
@@ -250,7 +316,7 @@ export async function discover(
     if (jobs.length && filters)
       answer =
         "Showing only " +
-        (mode ? mode + " " : "") +
+        (modeLabel ? modeLabel + " " : "") +
         "listings" +
         (cities?.length ? " in " + cities.join(" or ") : "") +
         " from this shortlist.";
@@ -286,6 +352,7 @@ export async function discover(
       keyword,
       allJobs,
       workMode: mode,
+      workModes: modes,
       cities,
       jobs,
       missing: !jobs.length,

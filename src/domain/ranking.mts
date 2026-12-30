@@ -26,6 +26,9 @@ const aliases = new Map([
   ["react.js", "react"],
   ["reactjs", "react"],
   ["react js", "react"],
+  ["vue.js", "vue"],
+  ["vuejs", "vue"],
+  ["vue js", "vue"],
   ["nextjs", "next.js"],
   ["next js", "next.js"],
   ["ts", "typescript"],
@@ -81,7 +84,7 @@ export function rank(profile: Profile, listings: Listing[]) {
     const experience =
       profile.years == null || job.minYears == null
         ? "unknown"
-        : profile.years >= job.minYears
+        : Math.round(profile.years * 12) >= Math.round(job.minYears * 12)
           ? "meets"
           : "below";
     const points = {

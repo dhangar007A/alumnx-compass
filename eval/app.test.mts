@@ -10,6 +10,7 @@ import {
 import { respond, assess } from "../src/server/agent.mts";
 import type { Turn } from "../src/shared.mts";
 import { readFileSync } from "node:fs";
+import { rank } from "../src/domain/ranking.mts";
 import { yearsWorked } from "../src/domain/experience.mts";
 import {
   geminiSettings,
@@ -192,6 +193,49 @@ test("Gemini SDK contract with simulated provider responses, valid evidence and 
   } finally {
     globalThis.fetch = original;
     delete process.env.GEMINI_API_KEY;
+  }
+});
+test("replaying a saved turn never repeats a simulated Gemini call", async () => {
+  const original = globalThis.fetch;
+  const app = await createApp(true);
+  let calls = 0;
+  process.env.GEMINI_API_KEY = "test-placeholder";
+  globalThis.fetch = async () => {
+    calls++;
+    const answer = {
+      answer: "The project checks capacitor labels.",
+      evidence: [{ id: "industry", quote: "capacitor" }],
+    };
+    return Response.json({
+      candidates: [
+        {
+          content: { role: "model", parts: [{ text: JSON.stringify(answer) }] },
+        },
+      ],
+    });
+  };
+  try {
+    const session = await app.inject({ url: "/api/threads" });
+    const headers = { cookie: "compass=" + session.cookies[0].value };
+    const payload = {
+      threadId: crypto.randomUUID(),
+      id: crypto.randomUUID(),
+      question: "How does computer vision inspect capacitor labels?",
+    };
+    const post = () =>
+      app.inject({ method: "POST", url: "/api/turns", headers, payload });
+    const first = await post();
+    assert.equal(
+      first.json().turns[0].answer,
+      "The project checks capacitor labels.",
+    );
+    const replay = await post();
+    assert.deepEqual(replay.json().turns, first.json().turns);
+    assert.equal(calls, 1);
+  } finally {
+    globalThis.fetch = original;
+    delete process.env.GEMINI_API_KEY;
+    await app.close();
   }
 });
 test("the shared model limit counts both stages and respects a cooldown", () => {
@@ -466,4 +510,144 @@ test("city and work mode constraints survive follow-ups without another search",
   const waiting = await respond("Show hybrid jobs in Hyderabad", []);
   assert.equal(waiting.awaitingKeyword, true);
   assert.deepEqual(waiting.cities, ["Hyderabad"]);
+});
+test("portal units, ranges and onsite spellings preserve eligibility", () => {
+  const listing = (duration: string) =>
+    parseJobs(
+      "1. **Backend Developer** at Example\n Experience: " +
+        duration +
+        " | Mode: On-site | Location: Pune | Skills: Python\n Apply: https://example.org/job",
+    )[0];
+  for (const [text, min] of [
+    ["6 months", 0.5],
+    ["1.5 years", 1.5],
+    ["Minimum 3 years", 3],
+    ["2 to 4 yrs", 2],
+    ["6-12 months", 0.5],
+    ["2+ years", 2],
+    ["1 year 3 months", 1.25],
+    ["Fresher", 0],
+    ["0-1 years", 0],
+    ["3 projects", undefined],
+    ["Unspecified", undefined],
+  ] as const) {
+    const job = listing(text);
+    assert.equal(job.minYears, min, text);
+    assert.equal(job.experienceText, text);
+    assert.equal(job.workMode, "onsite");
+    assert.equal(
+      rank({ skills: ["Python"], years: 1 }, [job])[0].experience,
+      min == null ? "unknown" : min <= 1 ? "meets" : "below",
+    );
+  }
+});
+test("resume durations preserve months and ignore non-work dates", () => {
+  assert.equal(yearsWorked("18 months of industry experience"), 1.5);
+  assert.equal(yearsWorked("2 years and 6 months of experience"), 2.5);
+  assert.equal(yearsWorked("5 months experience"), 5 / 12);
+  assert.equal(
+    yearsWorked("Work Experience\nJan 2024 - May 2024\nEducation\n2020 - 2023"),
+    5 / 12,
+  );
+  assert.equal(
+    yearsWorked("Training for 3 months. No work experience."),
+    undefined,
+  );
+});
+test("distinguishes informational questions from portal requests", () => {
+  for (const q of [
+    "What is your office's opening time?",
+    "At what time is the office opening?",
+    "How much does it cost to apply for Alumnx jobs?",
+    "What does a Data Analyst role involve?",
+  ])
+    assert.equal(searchIntent(q).find, false, q);
+  for (const q of [
+    "What jobs are there for data analysts?",
+    "Find me a job on the Alumnx jobs portal",
+    "Find remote Python jobs",
+    "Are there any backend openings?",
+  ])
+    assert.equal(searchIntent(q).find, true, q);
+  assert.equal(searchTerms("Show me non-remote Python jobs").keyword, "Python");
+  assert.equal(
+    searchTerms("Find me a job on the Alumnx jobs portal").keyword,
+    "",
+  );
+  assert.equal(
+    searchTerms("What jobs are there for data analysts?").keyword,
+    "data analysts",
+  );
+  assert.equal(
+    searchTerms("Can you show me jobs that are not remote?").keyword,
+    "",
+  );
+  assert.equal(roleFor("Forward Deployed Engineer"), "FDE");
+  assert.equal(roleFor("Financial Analyst"), undefined);
+});
+test("combined, excluded and conflicting modes on a stored shortlist", async () => {
+  const seed: Turn = {
+    id: "a",
+    question: "Python jobs",
+    topic: "Jobs",
+    created: "",
+    keyword: "Python",
+    answer: "Results",
+    allJobs: (["remote", "hybrid", "onsite", undefined] as const).map(
+      (workMode, i) => ({
+        workMode,
+        city: i === 2 ? "Pune" : "Delhi",
+        title: "Python",
+        url: "https://example.org/" + i,
+      }),
+    ),
+  };
+  const history = [seed];
+  async function ask(q: string) {
+    const r = await respond(q, history, undefined, false);
+    history.push({ ...r, id: q, question: q, created: "" });
+    return r;
+  }
+  const modes = (r: Awaited<ReturnType<typeof ask>>) =>
+    r.jobs?.map((j) => j.job.workMode);
+  assert.deepEqual(modes(await ask("Remote or hybrid")), ["remote", "hybrid"]);
+  assert.deepEqual(modes(await ask("Why this job?")), ["remote", "hybrid"]);
+  assert.deepEqual(modes(await ask("Exclude remote jobs")), ["hybrid"]);
+  assert.deepEqual(modes(await ask("All modes")), [
+    "remote",
+    "hybrid",
+    "onsite",
+    undefined,
+  ]);
+  assert.deepEqual(modes(await ask("Non-remote only")), ["hybrid", "onsite"]);
+  assert.deepEqual(modes(await ask("Only in Delhi")), ["hybrid"]);
+  assert.deepEqual(modes(await ask("Show all jobs")), [
+    "remote",
+    "hybrid",
+    "onsite",
+    undefined,
+  ]);
+  assert.deepEqual(modes(await ask("No remote jobs please")), [
+    "hybrid",
+    "onsite",
+  ]);
+  const conflict = await ask("Remote only but exclude remote");
+  assert.equal(conflict.topic, "Jobs");
+  assert.match(conflict.answer, /which work mode/i);
+  assert.equal(conflict.retry, undefined);
+  assert.deepEqual(modes(await ask("On-site only")), ["onsite"]);
+  await ask("Remote only but exclude remote in Delhi");
+  const clarified = await ask("On-site only");
+  assert.deepEqual(clarified.cities, ["Delhi"]);
+  assert.deepEqual(modes(clarified), []);
+  const pending = await respond("Find jobs in Pune", []);
+  const excluded = await respond(
+    "No remote jobs",
+    [{ ...pending, id: "b", question: "Find jobs in Pune", created: "" }],
+    undefined,
+    false,
+  );
+  assert.equal(excluded.awaitingKeyword, true);
+  assert.deepEqual(excluded.cities, ["Pune"]);
+  assert.deepEqual(excluded.workModes?.sort(), ["hybrid", "onsite"]);
 });

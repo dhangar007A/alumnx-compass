@@ -804,6 +804,12 @@ h3 {
   margin-top: 12px;
   font-size: 13px;
 }
+.profile label small {
+  display: block;
+  margin-top: 6px;
+  line-height: 1.4;
+  color: #46615e;
+}
 .modal input,
 .modal textarea,
 .modal select {
@@ -844,11 +850,32 @@ h3 {
 }
 [role="alert"] {
   display: flex;
+  gap: 8px;
   align-items: center;
   justify-content: space-between;
   border-radius: 12px;
   font-size: 13px;
   margin-bottom: 8px;
+}
+[role="alert"] .retryTurn {
+  flex: none;
+  padding: 7px 10px;
+  border-radius: 8px;
+  margin-left: auto;
+  color: white;
+  background: #8b2d27;
+  font-weight: 600;
+}
+@media (max-width: 480px) {
+  [role="alert"] {
+    flex-wrap: wrap;
+  }
+  [role="alert"] span {
+    width: 100%;
+  }
+  [role="alert"] .retryTurn {
+    margin: 0 auto 0 0;
+  }
 }
 .bar {
   gap: 12px;

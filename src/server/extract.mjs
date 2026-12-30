@@ -1,4 +1,4 @@
-import { yearsWorked } from "../domain/experience.mts";
+import { extractProfile } from "../domain/profile.mts";
 process.once("message", async ({ ext, bytes }) => {
   const buf = Buffer.from(bytes);
   try {
@@ -44,107 +44,7 @@ process.once("message", async ({ ext, bytes }) => {
       text = (await new Extractor().extract(buf)).getBody();
     }
     if (text.trim().length < 15 || text.length > 80000) throw Error();
-    const skills = [
-      "JavaScript",
-      "TypeScript",
-      "Python",
-      "Java",
-      "C++",
-      "C#",
-      "Go",
-      "Rust",
-      "SQL",
-      "HTML",
-      "CSS",
-      "PHP",
-      "Kotlin",
-      "React",
-      "Vue",
-      "Angular",
-      "Next.js",
-      "Node.js",
-      "Express",
-      "Fastify",
-      "FastAPI",
-      "Django",
-      "Flask",
-      "Spring Boot",
-      "REST",
-      "GraphQL",
-      "PostgreSQL",
-      "MySQL",
-      "MongoDB",
-      "Redis",
-      "Git",
-      "Docker",
-      "Kubernetes",
-      "AWS",
-      "Azure",
-      "GCP",
-      "Linux",
-      "CI/CD",
-      "Excel",
-      "Power BI",
-      "Tableau",
-      "Pandas",
-      "NumPy",
-      "PyTorch",
-      "TensorFlow",
-      "Scikit-learn",
-      "Machine Learning",
-      "Deep Learning",
-      "Computer Vision",
-      "NLP",
-      "LLM",
-      "RAG",
-      "MCP",
-      "Generative AI",
-      "LangChain",
-      "LangGraph",
-      "Gemini",
-      "OpenAI",
-      "Figma",
-      "UX",
-      "Tailwind",
-      "Data Science",
-      "Data Analysis",
-      "Spark",
-    ];
-    const lines = text
-      .replace(/\breact(?:[. ]?js)\b/gi, "React")
-      .replace(/\bnext[ ]?js\b/gi, "Next.js")
-      .replace(/\bnode[ ]?js\b/gi, "Node.js")
-      .replace(/\b(?:golang)\b/gi, "Go")
-      .replace(/\bK8s\b/gi, "Kubernetes")
-      .replace(/\bpostgres\b/gi, "PostgreSQL")
-      .replace(/\bLLMs\b/gi, "LLM")
-      .replace(/\bretrieval[ -]augmented generation\b/gi, "RAG")
-      .replace(/\bmodel context protocol\b/gi, "MCP")
-      .replace(
-        /\b(?:want to learn|hoping to learn|plan to learn|interested in learning|no (?:prior )?experience (?:in|with)|not familiar with|never used|no knowledge of)\b[^;\n]*?(?=[.!?](?:\s|$)|[;\n]|$)/gi,
-        "",
-      )
-      .split(/\n|[.;]\s+/);
-    const found = skills.filter((s) =>
-      lines.some((line) =>
-        new RegExp(
-          "(?:^|[^a-z0-9])" + s.replace(/[+.]/g, "\\$&") + "(?:$|[^a-z0-9])",
-          "i",
-        ).test(line),
-      ),
-    );
-    const education = text.match(
-      /\b(?:B\.?\s?Tech|M\.?\s?Tech|B\.?Sc|M\.?Sc|BCA|MCA|MBA|PhD|Bachelors?|Masters?|B\.E\.)\b/i,
-    )?.[0];
-    const targetRole = text.match(
-      /\b(?:full[ -]?stack|front[ -]?end|back[ -]?end|AI|ML|software|data|cloud|DevOps|machine learning)\s+(engineer|developer|analyst|scientist)\b/i,
-    )?.[0];
-    process.send({
-      skills: found,
-      years: yearsWorked(text),
-      education,
-      targetRole,
-    });
+    process.send(extractProfile(text));
   } catch {
     process.send(null);
   }

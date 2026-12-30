@@ -288,20 +288,20 @@ export async function respond(
   const faq = !profile && matchFAQ(q);
   if (faq) return faq;
   const previous = history.at(-1);
-  const lastJobs = history.findLast((t) => !!t.allJobs);
+  const shortlist = history.findLast((t) => !!t.allJobs);
+  const lastJobs =
+    previous?.awaitingMode && !previous.awaitingKeyword && shortlist
+      ? { ...shortlist, cities: previous.cities }
+      : shortlist;
   if (
     !profile &&
     previous?.awaitingKeyword &&
     /^[\w#+. -]{2,45}$/.test(q) &&
-    !/^(?:no|stop|cancel|hello|hi|thanks|what|why|how|tell|who|where|compare|explore)\b/i.test(
+    !/^(?:no(?!\s+(?:remote|hybrid|on[ -]?site)\b)|stop|cancel|hello|hi|thanks|what|why|how|tell|who|where|compare|explore)\b/i.test(
       q,
     )
   ) {
-    return discover(
-      ["Find jobs for", q, previous.workMode, previous.cities?.join(" or ")]
-        .filter(Boolean)
-        .join(" "),
-    );
+    return discover(q, undefined, previous);
   }
   const { find, refine } = searchIntent(q, lastJobs);
   if (profile || find || refine) return discover(q, profile, lastJobs);

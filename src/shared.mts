@@ -43,8 +43,10 @@ export type Reply = {
   profile?: Candidate;
   keyword?: string;
   awaitingKeyword?: boolean;
+  awaitingMode?: boolean;
   allJobs?: Job[];
   workMode?: Job["workMode"];
+  workModes?: NonNullable<Job["workMode"]>[];
   cities?: string[];
   plan?: string;
   estimate?: Rating;
