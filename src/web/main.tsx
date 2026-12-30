@@ -56,6 +56,8 @@ import "./panels.css";
 type Data = {
   threads: Thread[];
   gemini: boolean;
+  gateway?: boolean;
+  model?: string;
   jobs: boolean;
   staff: boolean;
   saved: string[];
@@ -87,12 +89,19 @@ const time = (date: string) =>
 const followUps = (turn: Turn) => {
   if (turn.topic === "Jobs")
     return turn.jobs?.length
-      ? [turn.workMode ? "Show all jobs" : "Remote only", "Why this job?"]
+      ? [
+          turn.workMode || turn.cities?.length
+            ? "Show all jobs"
+            : "Remote only",
+          "Why this job?",
+        ]
       : turn.retry
         ? []
-        : turn.workMode
-          ? ["Show all jobs"]
-          : ["Find Python jobs", "Find React jobs"];
+        : turn.awaitingKeyword
+          ? ["Python", "React", "Data analyst"]
+          : turn.workMode || turn.cities?.length
+            ? ["Show all jobs"]
+            : ["Find Python jobs", "Find React jobs"];
   if (turn.topic === "Pricing")
     return ["Is placement guaranteed?", "When is the next cohort?"];
   if (turn.topic === "Careers")
@@ -108,6 +117,9 @@ const followUps = (turn: Turn) => {
   return ["Explore programs", "Find Python jobs"];
 };
 function App() {
+  const [allowModel, setAllowModel] = useState(
+    () => localStorage.getItem("compass.model") !== "off",
+  );
   const [data, setData] = useState<Data>({
     threads: [],
     gemini: false,
@@ -249,6 +261,7 @@ function App() {
         id: crypto.randomUUID(),
         threadId,
         question: q,
+        allowModel: data.gemini && allowModel,
         candidate,
       });
       save(row);
@@ -445,7 +458,7 @@ function App() {
                 <i />
                 {loading
                   ? "Connecting"
-                  : data.gemini
+                  : data.gemini && allowModel
                     ? "Gemini enabled"
                     : "Knowledge base ready"}
               </small>
@@ -463,7 +476,12 @@ function App() {
         </header>
         <section className="feed" aria-label="Conversation" aria-live="polite">
           {!turns.length && !pending ? (
-            <Welcome busy={busy} send={send} open={setModal} />
+            <Welcome
+              gemini={data.gemini && allowModel}
+              busy={busy}
+              send={send}
+              open={setModal}
+            />
           ) : (
             <div className="timeline">
               {turns.map((t, i) => (
@@ -479,7 +497,17 @@ function App() {
                     <div className="bubble">
                       <div className="answer">{t.answer}</div>
                       {!!t.sources?.length && (
-                        <details className="sources">
+                        <details
+                          className="sources"
+                          onToggle={(e) => {
+                            if (e.currentTarget.open && i === turns.length - 1)
+                              e.currentTarget
+                                .closest(".reply")
+                                ?.nextElementSibling?.scrollIntoView({
+                                  block: "nearest",
+                                });
+                          }}
+                        >
                           <summary>
                             <BookOpen /> {t.sources.length}{" "}
                             {t.sources.length === 1 ? "source" : "sources"}{" "}
@@ -529,6 +557,11 @@ function App() {
                       <div className="meta">
                         <button onClick={() => usage(t.meter || [])}>
                           <Zap />
+                          {t.meter?.some(
+                            (m) => m.stage === "Knowledge" && !m.failure,
+                          )
+                            ? "Gemini · "
+                            : ""}
                           {totals(t.meter || []).tokens} tokens
                         </button>
                         <time>{time(t.created)}</time>
@@ -644,8 +677,18 @@ function App() {
             </button>
           </form>
           <div className="footnote">
-            <ShieldCheck /> History is linked to this browser. Verify important
-            details.
+            <ShieldCheck />
+            {data.gateway && allowModel ? (
+              <button type="button" onClick={() => setModal("about")}>
+                AI requests are logged. Avoid private details. Settings
+              </button>
+            ) : data.gemini && !allowModel ? (
+              <button type="button" onClick={() => setModal("about")}>
+                Gemini is off. Manage AI settings
+              </button>
+            ) : (
+              "History is linked to this browser. Verify important details."
+            )}
           </div>
         </footer>
       </main>
@@ -857,8 +900,42 @@ function App() {
               </div>
               <div className="record">
                 <Zap />
-                Gemini <b>{data.gemini ? "Configured" : "No key"}</b>
+                Gemini{" "}
+                <b>
+                  {data.gemini
+                    ? allowModel
+                      ? data.model
+                      : "Off"
+                    : "Not configured"}
+                </b>
               </div>
+              {data.gemini && (
+                <section className="aiSettings">
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={allowModel}
+                      onChange={(e) => {
+                        const enabled = e.target.checked;
+                        setAllowModel(enabled);
+                        localStorage.setItem(
+                          "compass.model",
+                          enabled ? "on" : "off",
+                        );
+                      }}
+                    />
+                    Use Gemini for answers and sentiment
+                  </label>
+                  <p>
+                    {data.gateway
+                      ? "The gateway operator can read and log AI requests and replies. "
+                      : ""}
+                    Turn this off to keep new messages out of Gemini. Job
+                    searches still send keywords or confirmed profile fields to
+                    Alumnx Jobs.
+                  </p>
+                </section>
+              )}
               {current && (
                 <button
                   className="danger"
@@ -989,6 +1066,13 @@ function Usage({ items }: { items: Meter[] }) {
         <div className="usageItem" key={i}>
           <b>{item.stage}</b>
           <small>{item.model}</small>
+          {item.failure && (
+            <small>
+              {item.failure === "unsupported"
+                ? "Insufficient evidence"
+                : "AI check incomplete · " + item.failure}
+            </small>
+          )}
           <p>
             {item.input} input · {item.output} output · {item.thinking} thinking
             · {item.nano === null ? "Cost unknown" : totals([item]).cost}

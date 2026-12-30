@@ -11,6 +11,7 @@ import { randomUUID } from "node:crypto";
 import { fork } from "node:child_process";
 import { z } from "zod";
 import { respond, assess } from "./agent.mts";
+import { geminiSettings } from "./gemini.mts";
 import type { Thread, Turn } from "../shared.mts";
 
 declare module "fastify" {
@@ -148,18 +149,23 @@ export async function createApp(test = false) {
     await query("SELECT 1");
     return { ok: true };
   });
-  app.get("/api/threads", async (req) => ({
-    saved: await bookmarks(req.owner),
-    threads: (
-      await query(
-        "SELECT id,title,updated,turns FROM compass_threads WHERE owner=$1 ORDER BY updated DESC",
-        [req.owner],
-      )
-    ).map(visible),
-    jobs: !!process.env.ALUMNX_MCP_URL,
-    gemini: !!process.env.GEMINI_API_KEY,
-    staff: !!process.env.STAFF_TOKEN,
-  }));
+  app.get("/api/threads", async (req) => {
+    const ai = geminiSettings();
+    return {
+      saved: await bookmarks(req.owner),
+      threads: (
+        await query(
+          "SELECT id,title,updated,turns FROM compass_threads WHERE owner=$1 ORDER BY updated DESC",
+          [req.owner],
+        )
+      ).map(visible),
+      jobs: !!process.env.ALUMNX_MCP_URL,
+      gemini: !!ai,
+      model: ai?.rates.model,
+      gateway: !!ai?.baseUrl,
+      staff: !!process.env.STAFF_TOKEN,
+    };
+  });
   const busy = new Set<string>();
   const locked = async (id: string, fn: () => Promise<unknown>) => {
     if (busy.has(id)) throw Object.assign(Error(), { statusCode: 409 });
@@ -174,11 +180,12 @@ export async function createApp(test = false) {
     "/api/turns",
     { config: { rateLimit: { max: 25, timeWindow: 60000 } } },
     async (req, res) => {
-      const { threadId, id, question, candidate } = z
+      const { threadId, id, question, candidate, allowModel } = z
         .object({
           threadId: uuid,
           id: uuid,
           question: z.string().trim().min(1).max(1500),
+          allowModel: z.boolean().default(true),
           candidate: profile.optional(),
         })
         .parse(req.body);
@@ -194,11 +201,12 @@ export async function createApp(test = false) {
           return res.code(400).send({ error: "Start a new chat to continue." });
         const started = performance.now();
         const [result] = await Promise.all([
-          respond(question, turns, candidate),
-          candidate ? undefined : assess(turns.at(-1), question),
+          respond(question, turns, candidate, allowModel),
+          !allowModel || candidate ? undefined : assess(turns.at(-1), question),
         ]);
         turns.push({
           ...result,
+          localOnly: !allowModel || undefined,
           duration: Math.round(performance.now() - started),
           id,
           question,
@@ -274,6 +282,7 @@ export async function createApp(test = false) {
             meter,
             created,
             missing,
+            retry,
             estimate,
             rating,
             id,
@@ -284,6 +293,7 @@ export async function createApp(test = false) {
             meter,
             created,
             missing,
+            retry,
             estimate,
             rating,
             id,

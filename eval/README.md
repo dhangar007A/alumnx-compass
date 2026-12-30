@@ -8,12 +8,20 @@ From the [project root](../README.md), install dependencies with `npm ci`.
 
 | Command | What it checks |
 |---|---|
+| `npm run verify` | Build, run Node and answer checks, then benchmark the bundled index. |
+| `npm run eval:quality` | Run 25 offline scenarios covering facts, citations, follow-ups, abstention and clarification. |
 | `npm run eval` | Compare plain BM25 with BM25 plus aliases on the bundled notes. |
 | `npm run eval:full` | Repeat on the optional local index after `npm run knowledge`. |
 | `npm test` | Exercise domain logic, program answers, source routing, API isolation, retry behavior and simulated Gemini responses. |
 | `npm run build` then `npm run test:ui` | Run browser checks in Google Chrome against a temporary database. The external job search check requires an explicit `LIVE_JOBS=1` and a configured MCP URL. |
 
 For individual retrieval misses, run `node --experimental-strip-types eval/retrieval.mts --details`. Add `--full` to use the local index. Set `COMPASS_INDEX=bundled` when running the application tests to reproduce the default checkout even if you have local data.
+
+### Optional live provider check
+
+Only run `npm run eval:live` when you intend to use provider credits. It uses bundled notes, synthetic inputs and an in-memory database. It checks a cited answer, a duplicate turn, a positive reaction, an unsupported question and saved usage. Expect three model requests on a successful run. An evaluation failure can reflect model variability, so inspect which assertion failed before retrying. This is a smoke test and cannot estimate overall answer quality.
+
+Use `npm run usage` with a compatible gateway to compare account totals before and after a run. Billing can round differently from local estimates. Keep test traffic separate from personal conversations.
 
 ## Retrieval results
 
@@ -30,6 +38,17 @@ The application also uses explicit rules for common questions. On the bundled no
 
 These prompts informed development. They provide regression coverage and cannot predict performance on unseen questions. A separate test checks six answer facts, including program prices and Saturday hours. Other tests check missing policies, placement claims and whether a simulated model response with unsupported numbers is rejected. Answer quality and sentiment accuracy with a live model still need independent review.
 
+## Answer scenarios
+
+The [scenario suite](quality.mts) scores the final reply in each conversation with Gemini disabled. Each of 15 answer cases needs all assigned source IDs and all expected fact patterns. Nine unsupported requests must receive a missing-answer response without citations. One ambiguous fee request must prompt for a program. The script exits unsuccessfully on any miss.
+
+| Index | Before routing changes | After changes | Source checks | Fact checks | Abstentions | Clarifications |
+|---|---:|---:|---:|---:|---:|---:|
+| Bundled | 13/25 | 25/25 | 15/15 | 15/15 | 9/9 | 1/1 |
+| Local | 14/25 | 25/25 | 15/15 | 15/15 | 9/9 | 1/1 |
+
+The baseline used the same cases before edits to the local answer rules. The remaining columns describe the revised rules. The scenarios now serve as regression tests. Pattern checks verify selected facts only. They cannot validate every claim or measure general accuracy on new questions.
+
 ## Runtime measurements
 
 Use **Analytics** in the app to filter by date and conversation. The server stores metrics with saved turns in PostgreSQL or PGlite.
@@ -43,4 +62,4 @@ Use **Analytics** in the app to filter by date and conversation. The server stor
 | Model usage | Input, output and thinking tokens, grouped by model stage. A sentiment call is assigned to the answer it evaluates. |
 | Cost | Estimate using configured model rates. Incomplete usage is labelled partial. Local rules and retrieval consume no model tokens. |
 
-The CSV omits question text and profile details. Staff access requires a server token. This is application-level monitoring. It does not include distributed traces, alerting or infrastructure monitoring.
+Unanswered reasons distinguish missing evidence, unsuccessful AI checks, empty listings and portal failures. Stage flags include unsupported model output and blocked requests, so the flag count alone cannot measure uptime. The CSV includes the reason and separate knowledge and sentiment statuses. It omits question text and profile details. Staff access requires a server token. This is application-level monitoring. It does not include distributed traces, alerting or infrastructure monitoring.

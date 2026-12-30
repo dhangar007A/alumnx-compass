@@ -59,12 +59,10 @@ process.once("message", async ({ ext, bytes }) => {
       "PHP",
       "Kotlin",
       "React",
-      "React.js",
       "Vue",
       "Angular",
       "Next.js",
       "Node.js",
-      "NodeJS",
       "Express",
       "Fastify",
       "FastAPI",
@@ -113,13 +111,20 @@ process.once("message", async ({ ext, bytes }) => {
       "Spark",
     ];
     const lines = text
-      .split(/\n|[.;]\s+/)
-      .filter(
-        (s) =>
-          !/want to learn|hoping to learn|plan to learn|interested in learning/i.test(
-            s,
-          ),
-      );
+      .replace(/\breact(?:[. ]?js)\b/gi, "React")
+      .replace(/\bnext[ ]?js\b/gi, "Next.js")
+      .replace(/\bnode[ ]?js\b/gi, "Node.js")
+      .replace(/\b(?:golang)\b/gi, "Go")
+      .replace(/\bK8s\b/gi, "Kubernetes")
+      .replace(/\bpostgres\b/gi, "PostgreSQL")
+      .replace(/\bLLMs\b/gi, "LLM")
+      .replace(/\bretrieval[ -]augmented generation\b/gi, "RAG")
+      .replace(/\bmodel context protocol\b/gi, "MCP")
+      .replace(
+        /\b(?:want to learn|hoping to learn|plan to learn|interested in learning|no (?:prior )?experience (?:in|with)|not familiar with|never used|no knowledge of)\b[^;\n]*?(?=[.!?](?:\s|$)|[;\n]|$)/gi,
+        "",
+      )
+      .split(/\n|[.;]\s+/);
     const found = skills.filter((s) =>
       lines.some((line) =>
         new RegExp(

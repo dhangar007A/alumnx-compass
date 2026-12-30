@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { diagnostics, unansweredReason } from "../domain/report.mts";
 import { medianDuration } from "../domain/usage.mts";
 import {
   Activity,
@@ -20,13 +21,16 @@ export function totals(meters: Meter[]) {
     meters.reduce((s, m) => s + (m[key] ?? 0), 0);
   const nano = sum("nano"),
     partial = meters.some((m) => m.nano == null);
+  const unknown = partial && !meters.some((m) => m.nano != null);
+  const usd = unknown ? "" : (nano / 1e9).toFixed(9).replace(/0{1,7}$/, "");
   return {
     input: sum("input"),
     output: sum("output"),
     thinking: sum("thinking"),
     tokens: sum("input") + sum("output") + sum("thinking"),
-    cost:
-      (partial ? "Partial · " : "") + "$" + (nano / 1e9).toFixed(nano ? 6 : 2),
+    usd,
+    costStatus: unknown ? "unknown" : partial ? "partial" : "complete",
+    cost: unknown ? "Unknown" : (partial ? "Partial · " : "") + "$" + usd,
   };
 }
 function exportReport(rows: Report[]) {
@@ -43,6 +47,10 @@ function exportReport(rows: Report[]) {
       "response",
       "thinking",
       "cost_estimate_usd",
+      "cost_status",
+      "unanswered_reason",
+      "knowledge_status",
+      "sentiment_status",
     ],
   ];
   for (const [index, row] of rows.entries())
@@ -59,7 +67,15 @@ function exportReport(rows: Report[]) {
         String(usage.input),
         String(usage.output),
         String(usage.thinking),
-        usage.cost.replace("$", ""),
+        usage.usd,
+        usage.costStatus,
+        unansweredReason(t),
+        ...["Knowledge", "Sentiment"].map((stage) =>
+          (t.meter ?? [])
+            .filter((m) => m.stage === stage)
+            .map((m) => m.failure ?? "ok")
+            .join(" | "),
+        ),
       ]);
     }
   const data = table
@@ -138,6 +154,7 @@ export default function Analytics({
   const meters = turns.flatMap((t) => t.meter || []),
     usage = totals(meters);
   const med = medianDuration(turns);
+  const { reasons, stages } = diagnostics(turns);
   const groups = Array.from(new Set(turns.map((t) => t.topic)), (k) => ({
     k,
     n: turns.filter((t) => t.topic === k).length,
@@ -151,7 +168,7 @@ export default function Analytics({
       label: "Conversations",
       value: scoped.length,
       icon: MessagesSquare,
-      sub: turns.length + " questions",
+      sub: turns.length === 1 ? "1 question" : turns.length + " questions",
     },
     {
       label: "Unanswered",
@@ -268,6 +285,46 @@ export default function Analytics({
             ))}
           </div>
         </section>
+        {(reasons.length > 0 || stages.length > 0) && (
+          <>
+            <section className="panel diagnostics">
+              <h3>Unanswered by reason</h3>
+              {reasons.length ? (
+                reasons.map(([label, n]) => (
+                  <div key={label}>
+                    <span>{label}</span>
+                    <strong>{n}</strong>
+                  </div>
+                ))
+              ) : (
+                <p>All questions received a reply.</p>
+              )}
+            </section>
+            <section className="panel diagnostics">
+              <h3>Gemini checks</h3>
+              {stages.length ? (
+                stages.map(([label, s]) => (
+                  <div key={label}>
+                    <span>
+                      {label}
+                      <small>{s.tokens.toLocaleString()} tokens</small>
+                    </span>
+                    <strong>
+                      {s.flagged} of {s.attempts} flagged
+                    </strong>
+                  </div>
+                ))
+              ) : (
+                <p>No Gemini checks in this selection.</p>
+              )}
+              {stages.length > 0 && (
+                <small>
+                  Flags include rejected answers, limits and service errors.
+                </small>
+              )}
+            </section>
+          </>
+        )}
         <Distribution items={feedback} title="Human feedback" />
         <Distribution items={inferred} title="AI sentiment · unrated replies" />
       </div>
@@ -297,11 +354,18 @@ export default function Analytics({
                 {row.title ||
                   "Conversation " +
                     (rows.findIndex((r) => r.id === row.id) + 1)}{" "}
-                <small>{row.turns.length} queries</small>
+                <small>
+                  {row.turns.length === 1
+                    ? "1 query"
+                    : row.turns.length + " queries"}
+                </small>
               </summary>
               {row.turns.map((t) => (
                 <div className="detail" key={t.id}>
-                  <b>{t.topic}</b>
+                  <b>
+                    {t.topic}
+                    {t.missing && <small>{unansweredReason(t)}</small>}
+                  </b>
                   <span>
                     {t.rating
                       ? "Human · " + t.rating

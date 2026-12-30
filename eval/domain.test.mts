@@ -1,3 +1,4 @@
+import { diagnostics } from "../src/domain/report.mts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { rank, type Listing, type Profile } from "../src/domain/ranking.mts";
@@ -150,4 +151,37 @@ test("missing or inconsistent usage and unknown tariffs stay unknown", () => {
     assert.equal(estimateNanoUSD(rates.model, u, rates), null);
   }
   assert.equal(estimateNanoUSD("unpriced", usage, rates), null);
+});
+test("diagnostics separate empty results and outages from unsupported answers", () => {
+  const miss = { id: "test", created: "", topic: "Jobs", missing: true };
+  const meter = {
+    stage: "Knowledge",
+    input: 55,
+    output: 10,
+    thinking: 5,
+    nano: null,
+    model: "mock",
+  };
+  const report = diagnostics([
+    miss,
+    { ...miss, retry: true },
+    { ...miss, topic: "Other", meter: [{ ...meter, failure: "unsupported" }] },
+    { ...miss, topic: "Other", meter: [{ ...meter, failure: "rate" }] },
+    {
+      ...miss,
+      missing: false,
+      topic: "Programs",
+      meter: [meter, { ...meter, stage: "Sentiment", failure: "unavailable" }],
+    },
+  ]);
+  assert.deepEqual(Object.fromEntries(report.reasons), {
+    "No matching jobs": 1,
+    "Job search unavailable": 1,
+    "Evidence unavailable": 1,
+    "AI check failed": 1,
+  });
+  assert.deepEqual(Object.fromEntries(report.stages), {
+    Knowledge: { attempts: 3, flagged: 2, tokens: 210 },
+    Sentiment: { attempts: 1, flagged: 1, tokens: 70 },
+  });
 });

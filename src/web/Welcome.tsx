@@ -55,10 +55,12 @@ const examples = [
   ],
 ];
 export default function Welcome({
+  gemini,
   busy,
   send,
   open,
 }: {
+  gemini: boolean;
   busy: boolean;
   send: (q: string) => void;
   open: (m: string) => void;
@@ -111,7 +113,10 @@ export default function Welcome({
           </button>
         </div>
         <div className="suggestions">
-          {examples[page].map((q) => (
+          {(gemini && page === 0
+            ? ["How is computer vision used?", ...examples[page].slice(1)]
+            : examples[page]
+          ).map((q) => (
             <button disabled={busy} key={q} onClick={() => send(q)}>
               <MessageCircleQuestion />
               {q}

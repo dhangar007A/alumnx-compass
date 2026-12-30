@@ -2,7 +2,6 @@ import type { Listing, Profile } from "./domain/ranking.mts";
 export type Candidate = Profile & { education?: string };
 export type Job = Listing & {
   company?: string;
-  location?: string;
   experienceText?: string;
 };
 export type Result = {
@@ -10,10 +9,20 @@ export type Result = {
   matched: string[];
   unverified: string[];
   group: string;
+  role?: boolean | null;
+  points?: { skills: number; role: number; experience: number };
   experience: string;
 };
 export type Rating = "Happy" | "Neutral" | "Not happy";
 export type Meter = {
+  failure?:
+    | "access"
+    | "budget"
+    | "rate"
+    | "request"
+    | "unavailable"
+    | "invalid"
+    | "unsupported";
   stage: string;
   model: string;
   input: number;
@@ -22,6 +31,7 @@ export type Meter = {
   nano: number | null;
 };
 export type Reply = {
+  localOnly?: boolean;
   answer: string;
   topic: string;
   sources?: { heading: string; page: number; id: string; excerpt?: string }[];
@@ -35,6 +45,7 @@ export type Reply = {
   awaitingKeyword?: boolean;
   allJobs?: Job[];
   workMode?: Job["workMode"];
+  cities?: string[];
   plan?: string;
   estimate?: Rating;
 };
@@ -51,6 +62,7 @@ export type Thread = {
   turns: Turn[];
 };
 export type Stats = {
+  retry?: boolean;
   duration?: number;
   id: string;
   topic: string;

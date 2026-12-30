@@ -1,14 +1,27 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createApp } from "../src/server/app.mts";
-import { parseJobs } from "../src/server/jobs.mts";
+import {
+  parseJobs,
+  searchTerms,
+  roleFor,
+  searchIntent,
+} from "../src/server/jobs.mts";
 import { respond, assess } from "../src/server/agent.mts";
 import type { Turn } from "../src/shared.mts";
 import { readFileSync } from "node:fs";
 import { yearsWorked } from "../src/domain/experience.mts";
+import {
+  geminiSettings,
+  createLimiter,
+  failureFor,
+} from "../src/server/gemini.mts";
 
 // Keep the test suite offline even when credentials are set in the shell.
 delete process.env.GEMINI_API_KEY;
+delete process.env.GEMINI_BASE_URL;
+delete process.env.GEMINI_MODEL;
+delete process.env.GEMINI_KEY_ENV;
 delete process.env.ALUMNX_MCP_URL;
 
 test("42 authored program questions route to the expected supporting sections", async () => {
@@ -93,14 +106,36 @@ test("unknown policies and contact details do not prompt a search or a fabricate
   const guarded = await respond("Find jobs for test@example.org", []);
   assert.match(guarded.answer, /without contact details/);
 });
+test("price questions require a supported subject, including follow-ups", async () => {
+  const turn = async (question: string): Promise<Turn> => ({
+    ...(await respond(question, [])),
+    id: "price",
+    created: "",
+    question,
+  });
+  const clarification = await turn("How much does it cost?");
+  assert.match(clarification.answer, /Which fee/);
+  assert.match((await respond("Standard", [clarification])).answer, /20,060/);
+  const context = await turn("What does the Accelerator cost?");
+  assert.match((await respond("How much is it?", [context])).answer, /20,060/);
+  for (const q of [
+    "What does an AWS exam cost?",
+    "How much are flights to Hyderabad?",
+    "What is the price of an unrelated course?",
+  ]) {
+    const result = await respond(q, [context]);
+    assert.ok(result.missing);
+    assert.doesNotMatch(result.answer, /₹/);
+  }
+});
 delete process.env.GEMINI_API_KEY;
 delete process.env.ALUMNX_MCP_URL;
 test("Gemini SDK contract with simulated provider responses, valid evidence and follow-up sentiment", async () => {
   const original = globalThis.fetch;
   process.env.GEMINI_API_KEY = "test-placeholder";
   let response: unknown = {
-    answer: "The CEO is Vijender Pochampally.",
-    evidence: [{ id: "founder", quote: "Vijender Pochampally" }],
+    answer: "The project checks capacitor labels.",
+    evidence: [{ id: "industry", quote: "capacitor" }],
   };
   globalThis.fetch = async () =>
     new Response(
@@ -124,9 +159,9 @@ test("Gemini SDK contract with simulated provider responses, valid evidence and 
       { headers: { "Content-Type": "application/json" } },
     );
   try {
-    const q = "Who is the CEO of Alumnx?";
+    const q = "How does computer vision inspect capacitor labels?";
     const result = await respond(q, []);
-    assert.equal(result.answer, "The CEO is Vijender Pochampally.");
+    assert.equal(result.answer, "The project checks capacitor labels.");
     assert.equal(result.meter?.[0].nano, 600000);
     const prev: Turn = {
       ...result,
@@ -140,12 +175,128 @@ test("Gemini SDK contract with simulated provider responses, valid evidence and 
     assert.equal(prev.meter?.[1].stage, "Sentiment");
     response = {
       answer: "It costs 500 dollars",
-      evidence: [{ id: "founder", quote: "Vijender Pochampally" }],
+      evidence: [{ id: "industry", quote: "capacitor" }],
     };
-    assert.notEqual((await respond(q, [])).answer, "It costs 500 dollars");
+    const rejected = await respond(q, []);
+    assert.equal(rejected.missing, true);
+    assert.equal(rejected.meter?.[0].nano, 600000);
+    response = { answer: "A claim without evidence", evidence: [] };
+    const abstained = await respond(
+      "Tell me about the AI Labs team in Hyderabad",
+      [],
+    );
+    assert.equal(abstained.missing, true);
+    assert.equal(abstained.meter?.[0].stage, "Knowledge");
+    assert.match(abstained.answer, /couldn’t verify/);
+    assert.equal(abstained.sources, undefined);
   } finally {
     globalThis.fetch = original;
     delete process.env.GEMINI_API_KEY;
+  }
+});
+test("the shared model limit counts both stages and respects a cooldown", () => {
+  const limiter = createLimiter();
+  for (let i = 0; i < 30; i++) assert.equal(limiter.reserve(100), true);
+  assert.equal(limiter.reserve(60099), false);
+  assert.equal(limiter.reserve(60100), true);
+  limiter.pause(60200);
+  assert.equal(limiter.reserve(120199), false);
+  assert.equal(limiter.reserve(120200), true);
+  assert.equal(
+    failureFor({ status: 429, message: "Monthly budget used up" }),
+    "budget",
+  );
+  assert.equal(
+    failureFor({ status: 429, message: "Too many requests" }),
+    "rate",
+  );
+  assert.equal(failureFor({ status: 401 }), "access");
+});
+test("managed Gemini uses the configured origin for both stages and omits private inputs", async () => {
+  const original = globalThis.fetch;
+  const urls: string[] = [];
+  const bodies: string[] = [];
+  process.env.GEMINI_KEY_ENV = "GEMINI_DEMO_KEY";
+  process.env.GEMINI_DEMO_KEY = "dummy-credential";
+  process.env.GEMINI_MODEL = "gemini-3.5-flash-lite";
+  try {
+    assert.equal(geminiSettings(), undefined);
+    process.env.GEMINI_BASE_URL = "http://gateway.invalid";
+    assert.equal(geminiSettings(), undefined);
+    process.env.GEMINI_BASE_URL = "https://gateway.invalid";
+    globalThis.fetch = async (input, init) => {
+      const req = new Request(input, init);
+      urls.push(req.url);
+      bodies.push(await req.text());
+      const data =
+        urls.length === 1
+          ? {
+              answer: "It checks capacitor labels.",
+              evidence: [{ id: "industry", quote: "checks capacitor labels" }],
+            }
+          : { sentiment: "Happy" };
+      return new Response(
+        JSON.stringify({
+          candidates: [
+            {
+              content: {
+                role: "model",
+                parts: [{ text: JSON.stringify(data) }],
+              },
+            },
+          ],
+          usageMetadata: {
+            promptTokenCount: 100,
+            candidatesTokenCount: 20,
+            totalTokenCount: 120,
+          },
+        }),
+        { headers: { "Content-Type": "application/json" } },
+      );
+    };
+    const question =
+      "What does the computer vision application do with capacitor labels and units?";
+    const privateTurn: Turn = {
+      question: "do not share this note",
+      answer: "hidden text",
+      topic: "Programs",
+      id: "1",
+      created: "",
+      localOnly: true,
+    };
+    await respond(question, [], undefined, false);
+    const director = await respond("Who is the CEO of Alumnx?", []);
+    assert.equal(director.sources?.[0].id, "founder");
+    await respond(question + " Contact me at demo@example.org", []);
+    await assess(privateTurn, "Thanks");
+    assert.equal(urls.length, 0);
+    const result = await respond(question, [privateTurn]);
+    assert.equal(result.meter?.[0].nano, 80000);
+    assert.equal(result.sources?.[0].id, "industry");
+    const prev: Turn = { ...result, question, id: "2", created: "" };
+    await assess(prev, "My phone number is 9876543210");
+    await assess({ ...prev, profile: { skills: ["example"] } }, "Thanks!");
+    assert.equal(urls.length, 1);
+    await assess(prev, "Thanks!");
+    assert.equal(prev.estimate, "Happy");
+    assert.equal(urls.length, 2);
+    for (const url of urls) {
+      assert.equal(new URL(url).origin, "https://gateway.invalid");
+      assert.match(url, /gemini-3\.5-flash-lite:generateContent/);
+    }
+    assert.doesNotMatch(
+      bodies.join(" "),
+      /hidden text|share this note|dummy-credential|9876543210|demo@example/,
+    );
+  } finally {
+    globalThis.fetch = original;
+    for (const key of [
+      "GEMINI_KEY_ENV",
+      "GEMINI_DEMO_KEY",
+      "GEMINI_MODEL",
+      "GEMINI_BASE_URL",
+    ])
+      delete process.env[key];
   }
 });
 test("portal format handles multiple locations, preserves the apply link and experience", () => {
@@ -245,4 +396,74 @@ test("server handles session isolation, retry, late rating, aggregate staff view
   } finally {
     await app.close();
   }
+});
+test("city and work mode constraints survive follow-ups without another search", async () => {
+  assert.deepEqual(
+    searchTerms("Find remote Python jobs in Bangalore or Pune"),
+    { keyword: "Python", cities: ["Bengaluru", "Pune"], mode: "remote" },
+  );
+  assert.equal(roleFor("Database administrator"), undefined);
+  assert.equal(roleFor("Reactive systems"), undefined);
+  const job = {
+    title: "Backend developer",
+    role: "backend",
+    minYears: 2,
+    requiredSkills: ["NodeJS", "SQL", "Docker"],
+  };
+  const t: Turn = {
+    id: "origin",
+    created: "",
+    question: "Find jobs",
+    topic: "Jobs",
+    answer: "",
+    profile: {
+      skills: ["Node.js", "SQL"],
+      years: 2,
+      targetRole: "Backend engineer",
+    },
+    allJobs: [
+      {
+        ...job,
+        location: "Delhi | Bengaluru",
+        workMode: "remote",
+        url: "https://example.org/1",
+      },
+      {
+        ...job,
+        location: "Bangalore, India",
+        workMode: "hybrid",
+        url: "https://example.org/2",
+      },
+      {
+        ...job,
+        location: "Hyderabad",
+        workMode: "remote",
+        url: "https://example.org/3",
+      },
+      { ...job, location: "Remote", url: "https://example.org/4" },
+    ],
+  };
+  const history = [t];
+  async function ask(q: string) {
+    const r = await respond(q, history, undefined, false);
+    history.push({ ...r, id: q, created: "", question: q });
+    return r;
+  }
+  assert.equal((await ask("Only in Bangalore")).jobs?.length, 2);
+  const first = (await ask("remote only")).jobs!;
+  assert.equal(first.length, 1);
+  assert.deepEqual(first[0].points, { skills: 40, role: 25, experience: 15 });
+  assert.match((await ask("Why this job?")).answer, /2 of 3 listed skills/);
+  assert.equal(
+    (await ask("What about Hyderabad?")).jobs?.[0].job.url,
+    "https://example.org/3",
+  );
+  assert.equal((await ask("hybrid only")).jobs?.length, 0);
+  assert.equal((await ask("all locations")).jobs?.length, 1);
+  assert.equal((await ask("Clear filters")).jobs?.length, 4);
+  assert.equal(searchIntent("Find remote Java jobs", t).refine, false);
+  assert.equal(searchIntent("Explain the Accelerator fee", t).refine, false);
+  const waiting = await respond("Show hybrid jobs in Hyderabad", []);
+  assert.equal(waiting.awaitingKeyword, true);
+  assert.deepEqual(waiting.cities, ["Hyderabad"]);
 });

@@ -1,15 +1,16 @@
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import { inCity, locations } from "../domain/locations.mts";
 import { rank } from "../domain/ranking.mts";
 import type { Job, Candidate, Reply, Turn } from "../shared.mts";
 
 export function roleFor(text: string) {
   return [
     ["full stack", /full[ -]?stack/i],
-    ["frontend", /front[ -]?end|react|angular/i],
+    ["frontend", /\b(?:front[ -]?end|react(?:js)?|angular)\b/i],
     ["backend", /back[ -]?end|node\.?js|fastapi/i],
     ["data science", /data scien/i],
-    ["data", /data|analyst/i],
+    ["data", /\b(?:data|analyst)\b/i],
     ["AI", /\b(ml|ai|llm)\b|machine learning/i],
     ["DevOps", /devops|cloud/i],
     ["software", /software|developer/i],
@@ -67,18 +68,23 @@ export function parseJobs(text: string) {
   return rows;
 }
 
-export async function searchPortal(
-  keyword: string,
-  profile?: Candidate,
-): Promise<Job[]> {
+export function portalEndpoint() {
   const u = new URL(process.env.ALUMNX_MCP_URL || "");
   if (
     u.origin !== "https://api.alumnx.com" ||
-    !u.pathname.startsWith("/mcp/") ||
+    !/^\/mcp\/.+/.test(u.pathname) ||
     u.username ||
     u.password
   )
     throw Error();
+  return u;
+}
+
+export async function searchPortal(
+  keyword: string,
+  profile?: Candidate,
+): Promise<Job[]> {
+  const u = portalEndpoint();
   const client = new Client({ name: "alumnx-compass", version: "0.1.0" });
   const name = profile ? "search_jobs_by_resume" : "search_jobs_by_keyword";
   const args = profile
@@ -116,12 +122,38 @@ export async function searchPortal(
   }
 }
 
+export function searchTerms(q: string) {
+  const places = locations(q);
+  let raw = q;
+  for (const place of places) raw = raw.replace(place.text, " ");
+  const keyword = raw
+    .replace(
+      /\b(please|me|show|find|for|are|there|any|can|you|search|jobs?|openings?|available|roles?|remote|only|hiring|positions?|opportunities|which|what|i am looking|on[ -]?site|hybrid|in|from|near|around|based|at|location|filter|now|about|or|and)\b/gi,
+      " ",
+    )
+    .replace(/[?!,]/g, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 75);
+  const cities = [...new Set(places.map((p) => p.name))];
+  const mode: Job["workMode"] = /\bremote\b/i.test(q)
+    ? "remote"
+    : /\bhybrid\b/i.test(q)
+      ? "hybrid"
+      : /\bon[ -]?site\b/i.test(q)
+        ? "onsite"
+        : undefined;
+  return { keyword, cities, mode };
+}
+
 export function searchIntent(q: string, previous?: Turn) {
+  const { keyword, cities, mode } = searchTerms(q);
   const refine =
     !!previous?.allJobs &&
-    /^(?:only |show |filter |what about |now )?(remote|hybrid|on[ -]?site|all (jobs|roles|locations)|clear filters|why (is|this)|explain|show more)/i.test(
+    (/^(?:show |filter |now )?(?:all (?:jobs|roles|locations|modes)|clear filters|show more|(?:why|explain) (?:this (?:job|role|match|listing)|these (?:jobs|roles|matches)|is this (?:job|role|listing) (?:first|recommended)|the match))[.!? ]*$/i.test(
       q,
-    );
+    ) ||
+      (!keyword && (!!mode || cities.length > 0)));
   const find =
     /\b(jobs?|openings?|vacancies|internships?|positions?|roles?|hiring|opportunities)\b/i.test(
       q,
@@ -150,33 +182,28 @@ export async function discover(
       answer:
         "Please give me just the role or skill to search, without contact details. For example, “Find Python jobs”.",
     };
-  const keyword = refine
-    ? previous?.keyword
-    : q
-        .replace(
-          /\b(please|me|show|find|for|are|there|any|can|you|search|jobs?|openings?|available|roles?|remote|only|hiring|positions?|opportunities|which|what|i am looking|on[ -]?site|hybrid)\b/gi,
-          " ",
-        )
-        .replace(/[?!,]/g, "")
-        .replace(/\s+/g, " ")
-        .trim()
-        .slice(0, 75);
+  const terms = searchTerms(q);
+  const keyword = refine ? previous?.keyword : terms.keyword;
+  const reset = /\b(all (jobs|roles)|clear filters)\b/i.test(q);
+  const mode =
+    terms.mode ??
+    (refine && !reset && !/all modes/i.test(q)
+      ? previous?.workMode
+      : undefined);
+  const cities = terms.cities.length
+    ? terms.cities
+    : refine && !reset && !/all locations/i.test(q)
+      ? previous?.cities
+      : undefined;
   if (!candidate && !keyword && !refine)
     return {
       topic: "Jobs",
       awaitingKeyword: true,
+      workMode: mode,
+      cities,
       answer:
         "Which role or skill should I search for? Try “Python jobs” or attach a resume for a personalized shortlist.",
     };
-  const mode = /\bremote\b/i.test(q)
-    ? "remote"
-    : /\bhybrid\b/i.test(q)
-      ? "hybrid"
-      : /on[ -]?site/i.test(q)
-        ? "onsite"
-        : refine && !/all (jobs|roles|locations)|clear filters/i.test(q)
-          ? previous?.workMode
-          : undefined;
   try {
     const raw = refine
       ? previous!.allJobs!
@@ -190,7 +217,18 @@ export async function discover(
     const allJobs = candidate
       ? safe.map((x) => x.job)
       : raw.filter((j) => safe.some((x) => x.job === j));
-    const filtered = allJobs.filter((j) => !mode || j.workMode === mode);
+    const filtered = allJobs.filter(
+      (j) =>
+        (!mode || j.workMode === mode) &&
+        (!cities?.length ||
+          cities.some((city) => inCity(j.location ?? j.city ?? "", city))),
+    );
+    const filters = [
+      mode,
+      cities?.length ? "in " + cities.join(" or ") : undefined,
+    ]
+      .filter(Boolean)
+      .join(" ");
     const jobs = candidate
       ? rank(normalized, filtered)
       : filtered.map((job) => ({
@@ -204,17 +242,41 @@ export async function discover(
       ? candidate
         ? "I ranked the listings by skills, role and experience. Open a role to check its full requirements."
         : "Here are the results from Alumnx Jobs for “" + keyword + "”."
-      : mode && raw.length
-        ? "No listings in this shortlist explicitly match that work mode. Say “show all jobs” to remove the filter."
+      : filters && raw.length
+        ? "No listings in this shortlist explicitly match " +
+          filters +
+          ". Say “show all jobs” to remove the filters."
         : "No matching listings were returned. Try another skill or a broader role.";
-    if (jobs.length && mode)
-      answer = "Showing only " + mode + " listings in this shortlist.";
+    if (jobs.length && filters)
+      answer =
+        "Showing only " +
+        (mode ? mode + " " : "") +
+        "listings" +
+        (cities?.length ? " in " + cities.join(" or ") : "") +
+        " from this shortlist.";
     if (jobs.length && /why |explain/i.test(q)) {
       const first = jobs[0];
+      const n = first.matched.length + first.unverified.length;
+      const skills = n
+        ? first.matched.length +
+          " of " +
+          n +
+          " listed skills match your profile."
+        : "The listing gives no skill requirements.";
+      const exp =
+        first.experience === "unknown"
+          ? "I can’t compare experience."
+          : first.experience === "meets"
+            ? "You meet the listed minimum experience."
+            : "Your experience is below the listed minimum.";
       answer = candidate
-        ? "The top listing has " +
-          first.matched.length +
-          " confirmed skill matches. I also consider the role and experience requirement. Open its card for the evidence."
+        ? "For " +
+          first.job.title +
+          ", " +
+          skills +
+          " " +
+          exp +
+          " Expand “Why this match?” for the ranking breakdown."
         : "These are in the portal’s original search order. Upload a resume for a personal comparison.";
     }
     return {
@@ -224,6 +286,7 @@ export async function discover(
       keyword,
       allJobs,
       workMode: mode,
+      cities,
       jobs,
       missing: !jobs.length,
     };

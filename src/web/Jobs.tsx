@@ -12,6 +12,7 @@ import {
   PencilLine,
   Building2,
 } from "lucide-react";
+import { inCity } from "../domain/locations.mts";
 import type { Result, Turn, Candidate } from "../shared.mts";
 
 export type SavedProps = { saved: Set<string>; toggle: (url: string) => void };
@@ -120,6 +121,43 @@ export function JobCard({
       ) : (
         experience === "meets" && <small>Meets minimum experience</small>
       )}
+      {item.points && (
+        <details className="matchReason">
+          <summary>Why this match?</summary>
+          <div>
+            <span>
+              {matched.length + unverified.length
+                ? "Skill overlap"
+                : "Skills not listed"}
+            </span>
+            <b>{Number(item.points.skills.toFixed(1))} / 60</b>
+          </div>
+          <div>
+            <span>
+              {item.role == null
+                ? "Role unknown"
+                : item.role
+                  ? "Same role family"
+                  : "Different role family"}
+            </span>
+            <b>{item.points.role} / 25</b>
+          </div>
+          <div>
+            <span>
+              {experience === "unknown"
+                ? "Experience unknown"
+                : experience === "meets"
+                  ? "Minimum met"
+                  : "Below minimum"}
+            </span>
+            <b>{item.points.experience} / 15</b>
+          </div>
+          <small>
+            Points order jobs within each group. Unconfirmed skills earn no
+            points. These scores don’t predict hiring.
+          </small>
+        </details>
+      )}
       {gap && (
         <button className="learn" onClick={() => learn(display(gap))}>
           <GraduationCap />
@@ -147,10 +185,11 @@ export function JobCards({
   const results = jobs.filter(
     ({ job }) =>
       (!mode || job.workMode === mode) &&
-      [job.title, job.company, job.location, ...(job.requiredSkills || [])]
-        .join(" ")
-        .toLowerCase()
-        .includes(filter.trim().toLowerCase()),
+      (inCity(job.location ?? job.city ?? "", filter) ||
+        [job.title, job.company, job.location, ...(job.requiredSkills || [])]
+          .join(" ")
+          .toLowerCase()
+          .includes(filter.trim().toLowerCase())),
   );
   return (
     <div className="joblist">

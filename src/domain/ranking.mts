@@ -1,3 +1,4 @@
+import { inCity } from "./locations.mts";
 /** Pure ranking over normalized evidence. No assumptions about the remote wire format. */
 export type Profile = {
   skills: string[];
@@ -11,6 +12,7 @@ export type Listing = {
   title: string;
   role?: string;
   city?: string;
+  location?: string;
   workMode?: "remote" | "hybrid" | "onsite";
   requiredSkills?: string[];
   minYears?: number;
@@ -23,6 +25,15 @@ const aliases = new Map([
   ["postgres", "postgresql"],
   ["react.js", "react"],
   ["reactjs", "react"],
+  ["react js", "react"],
+  ["nextjs", "next.js"],
+  ["next js", "next.js"],
+  ["ts", "typescript"],
+  ["k8s", "kubernetes"],
+  ["golang", "go"],
+  ["llms", "llm"],
+  ["retrieval augmented generation", "rag"],
+  ["model context protocol", "mcp"],
 ]);
 function canonical(s: string) {
   const name = clean(s);
@@ -49,7 +60,10 @@ export function rank(profile: Profile, listings: Listing[]) {
   for (const job of listings) {
     if (!portalLink(job.url) || !job.title.trim()) continue;
     if (profile.remoteOnly && job.workMode !== "remote") continue;
-    if (profile.cityOnly && clean(job.city ?? "") !== clean(profile.cityOnly))
+    if (
+      profile.cityOnly &&
+      !inCity(job.location ?? job.city ?? "", profile.cityOnly)
+    )
       continue;
     const key = new URL(job.url);
     key.hash = "";

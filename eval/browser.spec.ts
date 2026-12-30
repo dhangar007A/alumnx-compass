@@ -6,7 +6,11 @@ test("successive PDF previews leave chat available and reject invalid PDFs", asy
   page,
   request,
 }) => {
-  await page.setContent("<p>" + fictionalResume + "</p>");
+  await page.setContent(
+    "<p>" +
+      fictionalResume +
+      " React.js, ReactJS, NodeJS, K8s. No experience with MongoDB.</p>",
+  );
   const buffer = await page.pdf();
   for (let i = 0; i < 3; i++) {
     const response = await request.post("/api/preview", {
@@ -15,7 +19,12 @@ test("successive PDF previews leave chat available and reject invalid PDFs", asy
       },
     });
     expect(response.status()).toBe(200);
-    expect((await response.json()).skills).toContain("Python");
+    const skills = (await response.json()).skills;
+    expect(skills).toEqual(
+      expect.arrayContaining(["Python", "React", "Node.js", "Kubernetes"]),
+    );
+    expect(skills).not.toContain("MongoDB");
+    expect(skills).not.toContain("React.js");
     expect((await request.get("/api/threads")).ok()).toBe(true);
   }
   const invalid = await request.post("/api/preview", {
@@ -115,6 +124,105 @@ for (const width of [1440, 390]) {
     await expect(explore).toBeEnabled();
   });
 }
+test("the gateway notice and browser preference work without a real key", async ({
+  page,
+}) => {
+  await page.route("**/api/threads", async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({
+      response,
+      json: {
+        ...(await response.json()),
+        gemini: true,
+        gateway: true,
+        model: "gemini-3.5-flash-lite",
+      },
+    });
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  await page.getByText(/AI requests are logged/).click();
+  await expect(page.getByText("gemini-3.5-flash-lite")).toBeVisible();
+  await page.screenshot({ path: "tmp/ai-settings.png" });
+  await page.getByRole("checkbox", { name: /Use Gemini/ }).uncheck();
+  await page.reload();
+  await expect(page.getByText(/Gemini is off/)).toBeVisible();
+  const request = page.waitForRequest((r) => r.url().endsWith("/api/turns"));
+  await page.getByRole("button", { name: /Explore programs/ }).click();
+  expect((await request).postDataJSON().allowModel).toBe(false);
+  await expect(page.getByText(/six-week live program/)).toBeVisible();
+});
+test("Gemini totals retain sub-microdollar precision and separate partial costs", async ({
+  page,
+}) => {
+  const created = new Date().toISOString();
+  const model = "gemini-3.5-flash-lite";
+  await page.route("**/api/threads", (route) =>
+    route.fulfill({
+      json: { threads: [], saved: [], gemini: true, gateway: true, model },
+    }),
+  );
+  await page.route("**/api/turns", (route) => {
+    const body = route.request().postDataJSON();
+    return route.fulfill({
+      json: {
+        id: body.threadId,
+        updated: created,
+        title: body.question,
+        turns: [
+          {
+            id: body.id,
+            question: body.question,
+            topic: "Careers",
+            created,
+            answer: "It checks capacitor labels.",
+            meter: [
+              {
+                stage: "Knowledge",
+                model,
+                input: 295,
+                output: 192,
+                thinking: 0,
+                nano: 568500,
+              },
+              {
+                stage: "Sentiment",
+                model,
+                input: 0,
+                output: 0,
+                thinking: 0,
+                nano: null,
+                failure: "unavailable",
+              },
+            ],
+          },
+        ],
+      },
+    });
+  });
+  await page.goto("/");
+  await page
+    .getByRole("button", { name: "How is computer vision used?" })
+    .click();
+  await page.getByRole("button", { name: /Gemini · 487 tokens/ }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText("Partial · $0.0005685");
+  await expect(dialog).toContainText("Cost unknown");
+  await page.getByLabel("Close dialog").click();
+  await page.getByRole("button", { name: "Analytics" }).click();
+  await expect(page.getByText("1 of 1 flagged")).toBeVisible();
+  await expect(page.getByText("0 of 1 flagged")).toBeVisible();
+  await page.getByText("Gemini checks").scrollIntoViewIfNeeded();
+  await page.screenshot({ path: "tmp/diagnostics.png" });
+  const download = page.waitForEvent("download");
+  await page.getByText("Export CSV").click();
+  const csv = await (await download).createReadStream();
+  let report = "";
+  for await (const chunk of csv) report += chunk;
+  expect(report).toContain('"0.0005685","partial"');
+  expect(report).toContain('"ok","unavailable"');
+  expect(report).not.toContain("capacitor");
+});
 test("live jobs and fictional resume", async ({ page }) => {
   test.skip(
     process.env.LIVE_JOBS !== "1",
@@ -147,8 +255,13 @@ test("live jobs and fictional resume", async ({ page }) => {
   await expect(
     page.locator(".joblist").last().locator("article a").first(),
   ).toHaveAttribute("href", /^https:\/\//);
-  await page.screenshot({ path: "tmp/jobs.png" });
   const list = page.locator(".joblist").last();
+  const reason = list.locator(".matchReason").first();
+  await reason.locator("summary").click();
+  await expect(reason).toContainText("/ 60");
+  await expect(reason).toContainText("/ 25");
+  await expect(reason).toContainText("/ 15");
+  await page.screenshot({ path: "tmp/jobs.png" });
   await list.locator("button[aria-label^='Save ']").first().click();
   await page.getByRole("button", { name: /Saved jobs 1/ }).click();
   await expect(page.getByRole("dialog").locator("article")).toHaveCount(1);
@@ -163,6 +276,19 @@ test("live jobs and fictional resume", async ({ page }) => {
   await page.getByLabel("Send message").click();
   await expect(
     page.getByText(/Showing only remote|No listings in this shortlist/),
+  ).toBeVisible();
+  await page.getByLabel("Message Compass").fill("Only in Bangalore");
+  await page.getByLabel("Send message").click();
+  await expect(
+    page.getByText(
+      /Showing only remote listings in Bengaluru|explicitly match remote in Bengaluru/,
+    ),
+  ).toBeVisible();
+  await page.getByLabel("Message Compass").fill("Clear filters");
+  await page.getByLabel("Send message").click();
+  await expect(page.getByText(/ranked the listings/)).toHaveCount(2);
+  await expect(
+    page.locator(".joblist").last().locator(".matchReason").first(),
   ).toBeVisible();
   await page.getByLabel("Chat options").click();
   await page.getByText("Delete this chat").click();

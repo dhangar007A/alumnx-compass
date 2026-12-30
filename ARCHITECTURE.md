@@ -15,9 +15,11 @@ The [conversation agent](src/server/agent.mts) resolves references such as “th
 ### Program questions
 
 1. The server loads [21 short notes](src/server/overview.mts) or a locally generated index. The [indexer](eval/snapshot.py) groups source paragraphs by section and rebuilds the fee and plan tables with their labels.
-2. Explicit rules handle common questions about fees, schedules, eligibility and placement promises. For example, the two Accelerator plans cost ₹20,060 and ₹25,000 including GST. The comparison shows a ₹4,940 difference.
-3. For open questions, [BM25](src/domain/retrieval.mts) selects up to three relevant sections. With Gemini enabled, the model receives the question, selected sections and limited recent context. The server checks the response schema, source identifiers, quoted passages and numbers. These checks cannot establish that every claim follows from the evidence.
-4. Without a usable model answer, the agent looks for a matching passage. If support is insufficient, it flags the question as unanswered. Source previews show the original page and a summary or supporting excerpt.
+2. Explicit rules handle common questions about fees, schedules, eligibility and placement promises. A bare “How much?” prompts for a plan unless the conversation already identifies one. An unrelated price question should never trigger a course quote.
+3. For open questions, [BM25](src/domain/retrieval.mts) selects up to three relevant sections. Direct Gemini calls can use recent context. Managed gateways receive a question and selected public notes, with no raw indexed documents or chat history in the knowledge request. The server checks the response schema, source identifiers, quoted passages and numbers. These checks cannot establish that every claim follows from the evidence.
+4. When Gemini is disabled, the server can show a matching passage with its source. When a model answer fails evidence checks, the server stops and flags the question as unanswered. It preserves the usage for that attempt. A model or transport error gives a separate retry message.
+
+The [knowledge prompt](src/server/agent.mts) limits the model to the supplied sections. The TypeScript controller selects authorized actions. Gemini has no direct access to the database, resume parser or MCP tools. A separate sentiment prompt only classifies reactions to earlier unrated replies.
 
 ### Jobs and resume review
 
@@ -25,7 +27,7 @@ The browser sends an upload to `POST /api/preview`. A separate Node worker parse
 
 Users can also enter skills manually. Confirming the profile sends selected fields to Alumnx Jobs. The [MCP client](src/server/jobs.mts) permits two read-only searches, `search_jobs_by_keyword` and `search_jobs_by_resume`. The personal connection URL stays on the server.
 
-The [ranker](src/domain/ranking.mts) checks URLs, removes duplicates, applies required filters and compares role, skills and experience. A remote-only filter excludes listings with unknown work mode. Listings show evidence of overlap and requirements missing from the reviewed profile. Users decide whether to follow the original application link.
+The [ranker](src/domain/ranking.mts) checks URLs and removes duplicates. Keyword results keep the portal order. For a reviewed profile, the ranker groups listings as relevant, stretch or unverified, then scores skill overlap (up to 60 points), role (25) and experience (15) within each group. The point total determines display order within a group. The match explanation shows the three point contributions. A remote-only filter excludes listings with unknown work mode. The controller extracts supported [city names and aliases](src/domain/locations.mts) from the query and applies them to the returned shortlist. Cities use OR within a query. City and work mode combine with AND. Follow-ups reuse the stored shortlist until cleared or replaced. Users decide whether to follow the original application link.
 
 ## State and service boundaries
 
@@ -46,6 +48,10 @@ A random HTTP-only cookie links a guest to their data for 60 days. The server ch
 
 ## Measurement
 
-The server records the topic, unanswered flag and processing time per saved turn. Model attempts carry their stage, model, token counts and estimated cost. A follow-up can supply evidence about an unrated answer. An explicit rating takes precedence in the dashboard.
+[Gemini configuration](src/server/gemini.mts) binds a dedicated key to a server-configured HTTPS gateway. The two stages share a 30-request rolling minute limit per process with automatic retries disabled. A gateway can enforce a lower allowance across clients. Reply limits are 1,100 tokens for knowledge and 256 for sentiment. Oversize requests are rejected before transmission.
+
+The browser can opt out of Gemini per message through its saved setting. Exclude opted-out turns from future model context and sentiment assessment. A managed gateway can log submitted text. Avoid sensitive data even with the built-in screening.
+
+The server records the topic, unanswered flag and processing time per saved turn. Model attempts carry their stage, model, token counts and estimated cost. A follow-up can supply evidence about an unrated answer. An explicit rating takes precedence in the dashboard. [Diagnostics](src/domain/report.mts) distinguish missing evidence, empty job searches, portal outages and failed AI checks. A later sentiment error leaves the original answer status unchanged.
 
 [Analytics](src/web/Analytics.tsx) aggregates the selected conversations and dates, computes median reply processing time and exports a CSV without message text. The staff endpoint omits questions, answers, profile data and resume files. [Evaluation notes](eval/README.md) describe the offline checks and what the metrics can tell us.
