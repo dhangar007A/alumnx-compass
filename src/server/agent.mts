@@ -1,3 +1,4 @@
+import type { Reserve } from "./allowance.mts";
 import { readFileSync, existsSync } from "node:fs";
 import {
   overview,
@@ -141,11 +142,29 @@ function record(
     });
 }
 // A follow-up is evidence about the preceding reply. Never score user silence.
-export async function assess(previous: Turn | undefined, next: string) {
+export async function assess(
+  previous: Turn | undefined,
+  next: string,
+  reserve?: Reserve,
+) {
+  // Only a short, explicit reaction warrants a separate sentiment check.
+  if (
+    next.length > 160 ||
+    /\?|\b(?:who|when|where|which|why|how|what|show|find|search|compare|open|explain|tell me)\b/i.test(
+      next,
+    ) ||
+    !/\b(?:thanks?|thank you|help(?:ed|ful)|unhelpful|useful|useless|great|perfect|wrong|incorrect|confusing|disappointing|unclear|not clear|makes sense|didn.t help|doesn.t help|bad answer|good answer)\b/i.test(
+      next,
+    )
+  )
+    return;
   const settings = geminiSettings();
   if (
     !settings ||
     !previous ||
+    previous.profile ||
+    previous.topic === "Jobs" ||
+    privateText(next) ||
     previous.localOnly ||
     previous.rating ||
     previous.estimate
@@ -154,19 +173,17 @@ export async function assess(previous: Turn | undefined, next: string) {
   const { rates, baseUrl } = settings;
   if (
     baseUrl &&
-    (previous.profile ||
-      previous.topic === "Jobs" ||
-      previous.topic === "FAQ" ||
+    (previous.topic === "FAQ" ||
       previous.topic === "Alumni" ||
       previous.topic === "About" ||
       previous.topic === "Knowledge base" ||
       privateText(previous.question) ||
       privateText(previous.answer) ||
-      privateText(next) ||
       searchIntent(next, previous).find ||
       matchFAQ(next))
   )
     return;
+  if (reserve && !(await reserve("Sentiment"))) return;
   const attempt: Meter = {
     stage: "Sentiment",
     model: rates.model,
@@ -284,6 +301,7 @@ export async function respond(
   profile?: Candidate,
   allowModel = true,
   jobView?: JobView,
+  reserve?: Reserve,
 ): Promise<Reply> {
   if (jobView)
     return { ...answerListing(q, history, jobView), jobAction: "Listing" };
@@ -372,7 +390,7 @@ export async function respond(
       "Programs",
     );
   if (
-    /\b(?:emi|instal+ments?|payment (?:plans?|terms?|schedule|options?|methods?|deadline)|down payment|pay (?:monthly|later)|(?:pay|fees?|payment).*(?:parts|tranch(?:e|es)|payments|monthly|two stages|twice|halves))\b/i.test(
+    /\b(?:emi|instal+ments?|payment (?:plans?|terms?|schedule|options?|methods?|deadline)|down payment|monthly payments?|pay (?:monthly|later)|(?:pay|fees?|payment).*(?:parts|tranch(?:e|es)|payments|monthly|two stages|twice|halves))\b/i.test(
       q,
     ) ||
     (/\bsplit\b/i.test(q) &&
@@ -641,7 +659,7 @@ export async function respond(
     ) {
       // Only inherit the previous plan for a follow-up without a new subject.
       const followUp =
-        /^(?:(?:and|what about|how about|tell me|what is|what are|what's)\s+)?(?:the |its )?(?:fees?|price|pricing|cost|tuition|how much)(?: (?:is it|is that|does (?:it|that) cost|for (?:it|that)|including (?:gst|tax)))?[ ?.]*$/i.test(
+        /^(?:(?:and|what about|how about|tell me|what is|what are|what's)\s+)?(?:the |its )?(?:fees?|price|pricing|cost|tuition|how much)(?: (?:is it|is that|do I pay|should I pay|does (?:it|that) cost|for (?:it|that)|including (?:gst|tax)))?[ ?.]*$/i.test(
           q,
         );
       const program =
@@ -726,6 +744,16 @@ export async function respond(
   const settings = allowModel ? geminiSettings() : undefined;
   const evidence = settings?.baseUrl ? gatewayEvidence(pool) : pool;
   if (settings && evidence.length && !(settings.baseUrl && privateText(q))) {
+    if (reserve && !(await reserve("Knowledge"))) {
+      const local = await respond(q, history, profile, false);
+      return {
+        ...local,
+        limited: true,
+        answer: local.missing
+          ? "The app’s AI request limit was reached. I couldn’t verify this in the local notes. Program facts and job search are still available."
+          : local.answer,
+      };
+    }
     const out = await generate(settings, q, history, evidence, meter);
     // A rejected answer must not be replaced by a weaker keyword match.
     if (out === null) return missing;

@@ -84,6 +84,10 @@ A random HTTP-only cookie links a guest to their data for 60 days. The server ch
 
 The browser can opt out of Gemini per message through its saved setting. Exclude opted-out turns from future model context and sentiment assessment. A managed gateway can log submitted text. Avoid sensitive data even with the built-in screening.
 
+[Allowance checks](src/server/allowance.mts) reserve a request before a model operation. A single PostgreSQL upsert enforces the UTC daily cap across sessions and restarts. It stores only the date, total reservations and sentiment count. A denied reservation or failed counter write keeps knowledge questions on the local path. Sentiment is optional and skips unrelated questions, navigation, job interactions and replies with explicit ratings. The last fifth of daily capacity is reserved for knowledge.
+
+Rolling minute limits are process-local. The guest limit is six reservations, with sentiment excluded after four. The shared provider limit is 30 attempts, with sentiment excluded after 24. The guest limit resets with a new session. Request caps cannot enforce a monetary budget. Reservations can exceed actual calls when a subsequent check blocks transmission.
+
 The server stores observations with each saved turn. For BM25 it records retrieval time, candidate count and the rank of the highest-ranked section cited. Job operations distinguish keyword and profile searches, local refinements and individual listing questions. Model attempts carry the model, stage, token counts, estimated cost, failure category and elapsed time when available. The follow-up sentiment call runs concurrently with the next reply and is charged to the preceding reply. Processing times for these stages can overlap.
 
 The feedback endpoint updates the reply rating or a single job card in an owned turn. A second vote replaces the first. Removing a vote clears that card’s signal. An explicit reply rating supersedes inferred sentiment and preserves the cost of the original assessment.

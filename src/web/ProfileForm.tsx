@@ -2,6 +2,7 @@ import { useState } from "react";
 import { ClipboardCheck } from "lucide-react";
 import { experienceLabel } from "../domain/experience.mts";
 import type { Candidate } from "../shared.mts";
+import { hasContact } from "../domain/privacy.mts";
 
 export type ProfilePreview = Candidate & { experienceEvidence?: string };
 export function ProfileForm({
@@ -28,12 +29,17 @@ export function ProfileForm({
           .map((s) => s.trim())
           .filter(Boolean);
         if (!skills.length) return setError("Enter at least one skill.");
-        submit({
+        const profile = {
           skills,
           targetRole: get("role"),
           education: get("education"),
           years: get("years") ? Number(get("years")) : undefined,
-        });
+        };
+        if (!local && hasContact(profile))
+          return setError(
+            "Remove email addresses, phone numbers and links before searching.",
+          );
+        submit(profile);
       }}
     >
       {local ? (
@@ -45,7 +51,8 @@ export function ProfileForm({
         <p>
           Correct any missing information. Only the fields below will be sent to
           Alumnx Jobs and saved with this chat. Leave out personal contact
-          details.
+          details. Delete the chat to remove your saved profile. Clearing
+          cookies alone leaves it on the server.
         </p>
       )}
       {error && <p role="alert">{error}</p>}

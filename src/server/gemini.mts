@@ -57,9 +57,9 @@ export function createLimiter() {
   const recent: number[] = [];
   let until = 0;
   return {
-    reserve(now: number) {
+    reserve(now: number, sentiment = false) {
       while (recent.length && recent[0] <= now - 60000) recent.shift();
-      if (now < until || recent.length >= 30) return false;
+      if (now < until || recent.length >= (sentiment ? 24 : 30)) return false;
       recent.push(now);
       return true;
     },
@@ -86,7 +86,7 @@ export async function requestGemini(
     attempt.nano = 0;
     return;
   }
-  if (baseUrl && !limiter.reserve(Date.now())) {
+  if (!limiter.reserve(Date.now(), attempt.stage === "Sentiment")) {
     attempt.failure = "rate";
     attempt.nano = 0;
     return;

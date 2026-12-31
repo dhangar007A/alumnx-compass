@@ -20,6 +20,7 @@ export type Result = {
   experience: string;
 };
 export type Rating = "Happy" | "Neutral" | "Not happy";
+export type DailyUsage = { limit: number; total: number; sentiment: number };
 export type Meter = {
   duration?: number;
   failure?:
@@ -45,6 +46,7 @@ export type Lookup = {
 export type JobAction =
   "Keyword search" | "Profile search" | "Filter" | "Listing";
 export type Reply = {
+  limited?: boolean;
   lookup?: Lookup;
   jobAction?: JobAction;
   jobDuration?: number;
@@ -91,6 +93,7 @@ export type Thread = {
   turns: Turn[];
 };
 export type Stats = {
+  limited?: boolean;
   trace?: {
     route:
       | JobAction

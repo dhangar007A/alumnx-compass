@@ -1,0 +1,14 @@
+[
+  [["I want an FDE career. What does an FDE do on a customer project?"],"roles",["customer","deploy"]],
+  [["Compare both Accelerator plans","Does the cheaper one come with mock interviews?"],"plans",["standard","no mock interviews"]],
+  [["Which week covers embeddings?","What project do we build that week?"],"curriculum@6",["RAG chatbot"]],
+  [["Can I use monthly payments for the Placement Support plan?"],"missing",["couldn.t verify"]],
+  [["Can Alumnx guarantee me a job after the Accelerator?"],"plans",["does not guarantee"]],
+  [["How much is the Accelerator?","What is the fee for a Kubernetes certification exam?"],"missing",[]],
+  [["What time is the teaching assistant available on weekdays?"],"schedule",["11 AM","5.7 PM"]],
+  [["Tell me about MCP in the syllabus. Which week is it in?"],"curriculum@6",["week 6","MCP"]],
+  [["Does the fee include a hotel room during the course?"],"missing",[]],
+  [["Does the Accelerator cover RAG?","Which week covers hybrid retrieval?"],"curriculum@6",["week 5","hybrid retrieval"]],
+  [["How much do I pay?"],"clarify",["which","standard"]],
+  [["What is the refund window if I leave on day three?"],"missing",[]]
+]

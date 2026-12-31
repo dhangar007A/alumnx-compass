@@ -167,6 +167,7 @@ type Totals = (meters: Meter[]) => { cost: string; tokens: number };
 function flagged(t: Stats) {
   return !!(
     t.missing ||
+    t.limited ||
     t.rating === "Not happy" ||
     t.trace?.negative ||
     t.meter?.some((m) => m.failure)
@@ -269,7 +270,11 @@ function Trace({
         ) : (
           <div>
             <b>Gemini</b>
-            <span>No model attempt</span>
+            <span>
+              {t.limited
+                ? "App request limit · local answer path"
+                : "No model attempt"}
+            </span>
           </div>
         )}
         <div>

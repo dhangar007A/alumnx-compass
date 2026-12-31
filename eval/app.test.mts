@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createApp } from "../src/server/app.mts";
+import { createAllowance } from "../src/server/allowance.mts";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import {
   parseJobs,
@@ -236,6 +237,9 @@ test("Gemini SDK contract with simulated provider responses, valid evidence and 
       created: new Date().toISOString(),
     };
     response = { sentiment: "Not happy" };
+    await assess(prev, "Which week covers MCP?");
+    await assess(prev, "Show more");
+    assert.equal(prev.meter?.length, 1);
     await assess(prev, "This was unhelpful.");
     assert.equal(prev.estimate, "Not happy");
     assert.equal(prev.meter?.[1].stage, "Sentiment");
@@ -314,6 +318,103 @@ test("replaying a saved turn never repeats a simulated Gemini call", async () =>
   } finally {
     globalThis.fetch = original;
     delete process.env.GEMINI_API_KEY;
+    await app.close();
+  }
+});
+test("guest caps reserve knowledge capacity and a failed budget check blocks calls", async () => {
+  const get = await createAllowance(async () => [{}], "100");
+  for (let i = 0; i < 4; i++) assert.equal(await get("one")("Sentiment"), true);
+  assert.equal(await get("one")("Sentiment"), false);
+  assert.equal(await get("one")("Knowledge"), true);
+  assert.equal(await get("one")("Knowledge"), true);
+  assert.equal(await get("one")("Knowledge"), false);
+  assert.equal(await get("two")("Knowledge"), true);
+  const closed = await createAllowance(async (sql) => {
+    if (sql.startsWith("INSERT")) throw Error("offline");
+    return [];
+  }, "5");
+  assert.equal(await closed("one")("Knowledge"), false);
+  const limiter = createLimiter();
+  for (let i = 0; i < 24; i++) assert.ok(limiter.reserve(0));
+  assert.equal(limiter.reserve(0, true), false);
+  assert.equal(limiter.reserve(0), true);
+});
+test("daily allowance survives guest deletion and opt-out keeps the budget available", async (t) => {
+  const prior = process.env.COMPASS_AI_DAILY_CALLS;
+  const priorStaff = process.env.STAFF_TOKEN;
+  process.env.STAFF_TOKEN = crypto.randomUUID();
+  process.env.COMPASS_AI_DAILY_CALLS = "1";
+  const app = await createApp(true);
+  try {
+    process.env.GEMINI_API_KEY = "test-placeholder";
+    const provider = t.mock.method(globalThis, "fetch", async () =>
+      Response.json({
+        candidates: [
+          {
+            content: {
+              role: "model",
+              parts: [{ text: JSON.stringify(supportedVisionReply()) }],
+            },
+          },
+        ],
+      }),
+    );
+    const guest = { cookie: "compass=" + crypto.randomUUID() },
+      other = { cookie: "compass=" + crypto.randomUUID() };
+    const question = "How does computer vision inspect capacitor labels?";
+    const post = async (
+      headers: typeof guest,
+      q = question,
+      allowModel = true,
+    ) => {
+      const r = await app.inject({
+        url: "/api/turns",
+        method: "POST",
+        headers,
+        payload: {
+          threadId: crypto.randomUUID(),
+          id: crypto.randomUUID(),
+          question: q,
+          allowModel,
+        },
+      });
+      assert.equal(r.statusCode, 200);
+      return r.json().turns[0] as Turn;
+    };
+    await post(other, question, false);
+    assert.equal(provider.mock.callCount(), 0);
+    assert.equal((await post(guest)).meter?.length, 1);
+    assert.equal(provider.mock.callCount(), 1);
+    const clear = await app.inject({
+      url: "/api/threads",
+      method: "DELETE",
+      headers: guest,
+    });
+    assert.equal(clear.statusCode, 200);
+    assert.equal(
+      (await app.inject({ url: "/api/staff?daily=1" })).statusCode,
+      403,
+    );
+    const report = await app.inject({
+      url: "/api/staff?daily=1",
+      headers: { authorization: "Bearer " + process.env.STAFF_TOKEN },
+    });
+    assert.deepEqual(report.json().daily, { limit: 1, total: 1, sentiment: 0 });
+    const count = async (headers: typeof guest) =>
+      (await app.inject({ url: "/api/threads", headers })).json().threads
+        .length;
+    assert.equal(await count(guest), 0);
+    assert.equal(await count(other), 1);
+    assert.equal((await post(other)).limited, true);
+    assert.equal((await post(guest, "Which week covers MCP?")).week, 6);
+    assert.equal((await post(other, "Find Python jobs")).topic, "Jobs");
+    assert.equal(provider.mock.callCount(), 1);
+  } finally {
+    delete process.env.GEMINI_API_KEY;
+    if (priorStaff == null) delete process.env.STAFF_TOKEN;
+    else process.env.STAFF_TOKEN = priorStaff;
+    if (prior == null) delete process.env.COMPASS_AI_DAILY_CALLS;
+    else process.env.COMPASS_AI_DAILY_CALLS = prior;
     await app.close();
   }
 });
@@ -400,7 +501,7 @@ test("managed Gemini uses the configured origin for both stages and omits privat
     await assess(prev, "My phone number is 9876543210");
     await assess({ ...prev, profile: { skills: ["example"] } }, "Thanks!");
     assert.equal(urls.length, 1);
-    await assess(prev, "Thanks!");
+    await assess(prev, "Thanks, that helped!");
     assert.equal(prev.estimate, "Happy");
     assert.equal(urls.length, 2);
     for (const url of urls) {
@@ -502,12 +603,47 @@ test("card votes are owner-scoped, reversible and redacted in staff traces", asy
     await app.close();
   }
 });
+test("edited contact fields are rejected before any search or write", async (t) => {
+  const app = await createApp(true);
+  const provider = t.mock.method(globalThis, "fetch", async () => {
+    throw Error("unexpected");
+  });
+  try {
+    const headers = { cookie: "compass=" + crypto.randomUUID() };
+    for (const field of [
+      { targetRole: "person@example.org" },
+      { skills: ["+91 98765 43210"] },
+      { education: "https://example.org/profile" },
+    ]) {
+      const r = await app.inject({
+        method: "POST",
+        url: "/api/turns",
+        headers,
+        payload: {
+          id: crypto.randomUUID(),
+          threadId: crypto.randomUUID(),
+          question: "Match my resume",
+          candidate: { skills: ["Python"], ...field },
+        },
+      });
+      assert.equal(r.statusCode, 400);
+      assert.match(r.json().error, /Remove email/);
+    }
+    assert.equal(provider.mock.callCount(), 0);
+    assert.deepEqual(
+      (await app.inject({ url: "/api/threads", headers })).json().threads,
+      [],
+    );
+  } finally {
+    await app.close();
+  }
+});
 test("server handles session isolation, retry, late rating, aggregate staff view and deletion", async () => {
   process.env.STAFF_TOKEN = crypto.randomUUID();
   const app = await createApp(true);
   try {
     const health = await app.inject({ url: "/api/health" });
-    assert.deepEqual(health.json(), { ok: true });
+    assert.equal(health.json().ok, true);
     assert.equal(health.cookies.length, 0);
     const me = await app.inject({ url: "/api/threads" });
     const headers = { cookie: "compass=" + me.cookies[0].value };

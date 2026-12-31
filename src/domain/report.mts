@@ -44,6 +44,7 @@ export function summarize(turn: Turn): Stats {
   const route = classify(turn);
   return {
     id,
+    limited: turn.limited,
     created,
     topic,
     duration,
@@ -182,6 +183,7 @@ export function performanceReport(rows: Report[]) {
 // whether the original question received an answer.
 export function unansweredReason(turn: Stats) {
   if (!turn.missing) return "";
+  if (turn.limited) return "App request limit";
   if (outcome(turn) === "Listing detail unavailable")
     return "Listing detail unavailable";
   if (outcome(turn) === "Empty filter") return "Empty filter";

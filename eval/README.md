@@ -97,6 +97,12 @@ Both Compass versions retained all 30 eligible rows with zero filter violations.
 
 `npm run test:ui` uses fictional listings from separate searches for the comparison test. It checks the dialog at 1366, 390 and 320 pixels, edits the profile and verifies that comparison and “Show more” generate no API requests. It also checks the original posting link after filtering and asking about job 2. The browser test stubs chat responses. These checks exercise the interface independently of the optional live portal test.
 
+## Release regression set
+
+`npm run eval:release` runs [12 additional conversations](release.json) without Gemini or the portal. They cover mixed career intent, alternative wording, plan and week follow-ups, unsupported policies and pricing clarification. The baseline at `d2f0173` passed 10 of 12 in each index. A monthly payment question returned an unrelated passage, and “How much do I pay?” failed to ask for a plan. After the routing fixes, both indexes passed 12 of 12. These authored examples now serve as regressions. Reserve a separate sample for future independent assessment.
+
+API tests separately check model opt-out, unrelated follow-ups, rejected evidence, replayed turn IDs, shared allowance exhaustion, owner-scoped deletion and contact details in edited profiles. The browser test verifies that deletion survives reload.
+
 ## Runtime measurements
 
 Open **Analytics** and choose a conversation and time period. Day boundaries use the browser’s local time. The overview and export use the same selection. The activity chart shows at most the last seven days. The server stores observations with turns in PostgreSQL or PGlite.

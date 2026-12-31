@@ -19,6 +19,12 @@ Review the plan and existing resource limits before applying it. [Render's free 
 
 ## Check the running release
 
+Run `npm run check:release -- https://your-service.example <commit-sha>` with the deployed origin and the expected Git commit hash. For Render, the service reads [RENDER_GIT_COMMIT](https://render.com/docs/environment-variables) and reports the first 12 hexadecimal characters in the health response. A missing or different revision fails the comparison. Omit the hash for a connectivity check on other hosts.
+
+The probe checks database health, the page and its entry script, then verifies an empty fresh session and cookie attributes. It makes no model calls, portal calls or chat writes. Keep the previous build available. Automatic deploys are disabled in the blueprint.
+
+Review `COMPASS_AI_DAILY_CALLS` before rollout. The default of 100 reservations per UTC day is an application setting. Confirm the actual provider balance separately. The database role needs permission to create the aggregate table `compass_calls`. Deleting a conversation does not reset this counter.
+
 - Open the HTTPS URL in two independent browser sessions. Ask about program fees in one, reload, and confirm the other session has no access. Verify the first conversation survives a process restart.
 - Confirm `/.env` and `/private/knowledge.json` return 404 and unauthenticated `/api/staff` returns 403.
 - Check a supported question, an unsupported policy and a follow-up. When Gemini is enabled, inspect the source and usage of a generated response. Use synthetic data on shared gateways.

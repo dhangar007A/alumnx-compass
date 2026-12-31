@@ -43,15 +43,20 @@ import {
   type Meter,
   type Result,
   type JobView,
+  type DailyUsage,
 } from "../shared.mts";
 import "@fontsource-variable/inter";
 import "@fontsource-variable/manrope";
 import { ProfileForm, type ProfilePreview } from "./ProfileForm";
 import Welcome from "./Welcome";
-import Analytics, { type Report, totals, ratings } from "./Analytics";
+import type { Report } from "../domain/report.mts";
+import { totals, ratings } from "./usage";
+const Analytics = React.lazy(() => import("./Analytics"));
 import { JobCards, type Shortlist } from "./Jobs";
 import { listingIntent } from "../domain/listing.mts";
-import { SavedJobs } from "./SavedJobs";
+const SavedJobs = React.lazy(async () => ({
+  default: (await import("./SavedJobs")).SavedJobs,
+}));
 import "./style.css";
 import "./panels.css";
 import "./comparison.css";
@@ -176,7 +181,10 @@ function App() {
   const [modal, setModal] = useState(""),
     [preview, setPreview] = useState<ProfilePreview>(),
     [upload, setUpload] = useState(false);
-  const [staff, setStaff] = useState<Report[]>(),
+  const [staff, setStaff] = useState<{
+      reports: Report[];
+      daily: DailyUsage;
+    }>(),
     [meter, setMeter] = useState<Meter[]>([]);
   const file = useRef<HTMLInputElement>(null),
     input = useRef<HTMLTextAreaElement>(null),
@@ -194,11 +202,14 @@ function App() {
   );
   const busy = !!pending || loading || upload;
   const meters = turns.flatMap((t) => t.meter || []);
-  const visible = data.threads.filter((t) =>
-    (t.title + " " + t.turns.map((m) => m.question).join(" "))
-      .toLowerCase()
-      .includes(filter.toLowerCase()),
-  );
+  const visible =
+    modal !== "search"
+      ? []
+      : data.threads.filter((t) =>
+          (t.title + " " + t.turns.map((m) => m.question).join(" "))
+            .toLowerCase()
+            .includes(filter.toLowerCase()),
+        );
   const dialog = useRef<HTMLDialogElement>(null);
   // Keep the original IDs only in memory. No drafts or profiles in local storage.
   const [unconfirmed, setUnconfirmed] = useState<TurnRequest>();
@@ -207,11 +218,12 @@ function App() {
   const [drag, setDrag] = useState(false);
   const saved = new Set(data.saved);
   const library = new Map<string, Result>();
-  for (const t of data.threads)
-    for (const m of [...t.turns].reverse())
-      for (const item of m.jobs ?? [])
-        if (saved.has(item.job.url) && !library.has(item.job.url))
-          library.set(item.job.url, item);
+  if (modal === "saved")
+    for (const t of data.threads)
+      for (const m of [...t.turns].reverse())
+        for (const item of m.jobs ?? [])
+          if (saved.has(item.job.url) && !library.has(item.job.url))
+            library.set(item.job.url, item);
   async function bookmark(url: string) {
     if (marking) return;
     setMarking(true);
@@ -403,16 +415,16 @@ function App() {
       setError((e as Error).message);
     }
   }
-  async function remove() {
+  async function remove(all = false) {
     try {
       const { saved } = await api<{ saved: string[] }>(
-        "threads/" + active,
+        all ? "threads" : "threads/" + active,
         "DELETE",
       );
       setData((d) => ({
         ...d,
         saved,
-        threads: d.threads.filter((t) => t.id !== active),
+        threads: all ? [] : d.threads.filter((t) => t.id !== active),
       }));
       choose("");
     } catch (e) {
@@ -449,6 +461,7 @@ function App() {
     profile: "Review your profile",
     usage: "Token usage",
     delete: "Delete this chat?",
+    clear: "Delete all chats?",
     about: "About Compass",
     search: "Search chats",
     saved: "Saved jobs",
@@ -494,7 +507,7 @@ function App() {
         </button>
         <button className="nav" onClick={() => setModal("saved")}>
           <Bookmark />
-          Saved jobs {!!library.size && <b className="count">{library.size}</b>}
+          Saved jobs {!!saved.size && <b className="count">{saved.size}</b>}
         </button>
         <button className="nav" onClick={report}>
           <ChartNoAxesCombined />
@@ -882,41 +895,53 @@ function App() {
             />
           )}
           {modal === "analytics" && (
-            <Analytics
-              revisit={
-                busy || staff
-                  ? undefined
-                  : (threadId, turnId) => {
-                      if (threadId !== active) choose(threadId);
-                      else setModal("");
-                      setDestination(turnId);
-                    }
-              }
-              rows={
-                staff ||
-                data.threads.map(({ id, title, turns }) => ({
-                  id,
-                  title,
-                  turns: turns.map(summarize),
-                }))
-              }
-              staff={!!staff}
-              showStaff={data.staff}
-              login={async (token) =>
-                setStaff(await api<Report[]>("staff", "GET", undefined, token))
-              }
-            />
+            <React.Suspense fallback={<p role="status">Loading…</p>}>
+              <Analytics
+                revisit={
+                  busy || staff
+                    ? undefined
+                    : (threadId, turnId) => {
+                        if (threadId !== active) choose(threadId);
+                        else setModal("");
+                        setDestination(turnId);
+                      }
+                }
+                rows={
+                  staff?.reports ||
+                  data.threads.map(({ id, title, turns }) => ({
+                    id,
+                    title,
+                    turns: turns.map(summarize),
+                  }))
+                }
+                staff={!!staff}
+                daily={staff?.daily}
+                showStaff={data.staff}
+                login={async (token) =>
+                  setStaff(
+                    await api<{ reports: Report[]; daily: DailyUsage }>(
+                      "staff?daily=1",
+                      "GET",
+                      undefined,
+                      token,
+                    ),
+                  )
+                }
+              />
+            </React.Suspense>
           )}
           {modal === "saved" && (
-            <SavedJobs
-              items={data.saved.flatMap((url) =>
-                library.has(url) ? [library.get(url)!] : [],
-              )}
-              threads={data.threads}
-              saved={saved}
-              toggle={bookmark}
-              find={() => setModal("jobs")}
-            />
+            <React.Suspense fallback={<p role="status">Loading…</p>}>
+              <SavedJobs
+                items={data.saved.flatMap((url) =>
+                  library.has(url) ? [library.get(url)!] : [],
+                )}
+                threads={data.threads}
+                saved={saved}
+                toggle={bookmark}
+                find={() => setModal("jobs")}
+              />
+            </React.Suspense>
           )}
           {modal === "usage" && <Usage items={meter} />}
           {modal === "search" && (
@@ -1030,7 +1055,8 @@ function App() {
               <p>
                 Compass uses the Alumnx overview for course information and
                 Alumnx Jobs for listings. Your chat history is linked to this
-                browser. Avoid sharing confidential information.
+                browser. Delete your chats before clearing cookies. Losing
+                browser access leaves saved records on the server.
               </p>
               <div className="record">
                 <BookOpen />
@@ -1088,6 +1114,35 @@ function App() {
                   Delete this chat
                 </button>
               )}
+              {!!data.threads.length && (
+                <button
+                  className="danger"
+                  disabled={busy || marking}
+                  onClick={() => setModal("clear")}
+                >
+                  <Trash2 />
+                  Delete all chats
+                </button>
+              )}
+            </>
+          )}
+          {modal === "clear" && (
+            <>
+              <p>
+                This permanently removes all {data.threads.length} chats linked
+                to this browser, including profiles, ratings and saved jobs. You
+                can’t undo this.
+              </p>
+              <button
+                className="danger"
+                disabled={busy || marking}
+                onClick={() => remove(true)}
+              >
+                Permanently delete all
+              </button>
+              <button className="manual" onClick={() => setModal("about")}>
+                Cancel
+              </button>
             </>
           )}
           {modal === "delete" && (
@@ -1096,7 +1151,7 @@ function App() {
                 This permanently removes this conversation, its saved profile
                 and ratings.
               </p>
-              <button className="danger" onClick={remove}>
+              <button className="danger" onClick={() => remove()}>
                 Delete chat
               </button>
             </>

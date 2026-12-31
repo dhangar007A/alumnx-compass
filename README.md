@@ -39,6 +39,7 @@ Copy `.env.example` to `.env` if you do not have one. Set only the variables you
 | `GEMINI_MODEL` | Choose `gemini-3.1-flash-lite` (default) or `gemini-3.5-flash-lite`. Each has its own cost estimate. |
 | `GEMINI_BASE_URL`, `GEMINI_KEY_ENV` | Optional managed gateway. Set the HTTPS origin and the name of the environment variable containing its dedicated key. Incomplete gateway settings disable model calls. |
 | `DATABASE_URL` | PostgreSQL connection string for a persistent external database. |
+| `COMPASS_AI_DAILY_CALLS` | App-wide request reservations per UTC day, default 100. Set to 0 to keep answers local. Job search uses a separate provider. |
 | `STAFF_TOKEN` | Optional long random secret for the cross-session analytics view. By default the dashboard covers the current browser only. |
 | `HOST`, `PORT` | Default to `127.0.0.1` and `4173`. |
 
@@ -49,6 +50,8 @@ For a custom gateway, place its key in a dedicated server variable such as `GEMI
 Choose **How is computer vision used?** to exercise an open question. Open the token counter under the response to inspect the model, usage and cost. A fee comparison can run entirely locally. In **Chat options**, turn Gemini off to disable model answers and sentiment checks for subsequent messages in this browser. Explicit job searches still use Alumnx Jobs.
 
 For gateways implementing `GET /v1/usage`, `npm run usage` reports numeric account totals. The dashboard shows estimates from saved conversations. The gateway can also count tests and requests outside Compass.
+
+Compass uses a shared daily request counter and a six-request rolling minute limit per guest session. Only short reactions are eligible for sentiment checks, with up to a fifth of daily reservations available to them. Staff analytics shows the app-wide count, including reservations for deleted chats. Prices and token counts vary by request, so configure an independent spending limit at the provider.
 
 ### Optional local knowledge index
 
@@ -63,7 +66,7 @@ Restart the app. The server prefers `private/knowledge.json` when present. An op
 
 ## Data handling
 
-- Compass links chats to a 60-day browser cookie. Clearing it removes browser access to those chats. Delete chats from the chat menu to remove their records. Bookmarks disappear when the last chat containing the listing is deleted.
+- Compass links chats to a 60-day browser cookie. Clearing it leaves the records on the server. Use **Chat options → Delete all chats** before clearing cookies to remove your chats, profiles, votes and bookmarks. Deleting one chat keeps listings bookmarked if another chat references them.
 - The server parses uploads in memory in a child process with time and heap limits. It needs permission to start workers. The reviewed profile and listings are stored in the chat. Use a fictional resume for demos.
 - Alumnx receives the keyword or confirmed profile. The only MCP operations are `search_jobs_by_keyword` and `search_jobs_by_resume`. Users open the original links to apply themselves.
 - Direct Gemini requests may include recent context. Managed gateway answers use the current question and selected public notes. Eligible sentiment checks send the prior answer and the reaction. The application skips likely sensitive text on this path, but detection is imperfect. The analytics export omits message text, files and profile details. Costs use configured list prices and may be partial.
@@ -75,9 +78,10 @@ Run the offline retrieval benchmark to compare BM25 with and without aliases. Th
 ```sh
 npm run verify
 npm run test:ui
+npm run check:release -- http://127.0.0.1:4173
 ```
 
-Verification runs strict TypeScript checks, a client build, Node tests, answer scenarios and the bundled retrieval benchmark. It includes `npm run eval:jobs`, an offline ranking comparison using five fictional profiles. The Node tests exercise routing, ranking, usage arithmetic, session isolation and simulated Gemini responses. The browser suite uses installed Google Chrome, port 4199 and a temporary in-memory database. It disables Gemini. Set `LIVE_JOBS=1` for the test process to include live keyword and fictional profile searches with a configured MCP URL.
+The [GitHub Actions workflow](.github/workflows/verify.yml) runs verification and browser tests for pull requests and pushes to main. Verification includes TypeScript, a client build, Node tests, answer scenarios and offline retrieval and job benchmarks. Tests use simulated Gemini responses and fictional profiles. The browser suite uses installed Google Chrome, port 4199 and an in-memory database. Set `LIVE_JOBS=1` only for an intentional live portal check. The separate release probe needs a running server and makes read-only requests.
 
 ## Hosting checklist
 

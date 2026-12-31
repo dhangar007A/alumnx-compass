@@ -1,3 +1,5 @@
+import { createAllowance } from "./allowance.mts";
+import { hasContact } from "../domain/privacy.mts";
 import Fastify from "fastify";
 import multipart from "@fastify/multipart";
 import cookies from "@fastify/cookie";
@@ -60,6 +62,7 @@ export async function createApp(test = false) {
   await query(
     "CREATE TABLE IF NOT EXISTS compass_bookmarks(owner uuid NOT NULL,url text NOT NULL,created timestamptz DEFAULT now(),PRIMARY KEY(owner,url))",
   );
+  const allowance = await createAllowance(query);
   async function bookmarks(owner: string) {
     return (
       await query<{ url: string }>(
@@ -74,25 +77,27 @@ export async function createApp(test = false) {
     const { url, saved } = z
       .object({ url: z.string().url().max(1800), saved: z.boolean() })
       .parse(req.body);
-    if (saved) {
-      const [found] = await query(
-        hasListing.replace("TARGET_URL", "$2::text"),
-        [req.owner, url],
-      );
-      if (!found)
-        return res
-          .code(404)
-          .send({ error: "This listing is no longer in your chats." });
-      await query(
-        "INSERT INTO compass_bookmarks(owner,url) VALUES($1,$2) ON CONFLICT DO NOTHING",
-        [req.owner, url],
-      );
-    } else
-      await query("DELETE FROM compass_bookmarks WHERE owner=$1 AND url=$2", [
-        req.owner,
-        url,
-      ]);
-    return bookmarks(req.owner);
+    return locked(req.owner, "bookmarks-" + req.owner, async () => {
+      if (saved) {
+        const [found] = await query(
+          hasListing.replace("TARGET_URL", "$2::text"),
+          [req.owner, url],
+        );
+        if (!found)
+          return res
+            .code(404)
+            .send({ error: "This listing is no longer in your chats." });
+        await query(
+          "INSERT INTO compass_bookmarks(owner,url) VALUES($1,$2) ON CONFLICT DO NOTHING",
+          [req.owner, url],
+        );
+      } else
+        await query("DELETE FROM compass_bookmarks WHERE owner=$1 AND url=$2", [
+          req.owner,
+          url,
+        ]);
+      return bookmarks(req.owner);
+    });
   });
   app.addHook("onClose", async () => {
     await pool?.end();
@@ -156,7 +161,14 @@ export async function createApp(test = false) {
   });
   app.get("/api/health", async () => {
     await query("SELECT 1");
-    return { ok: true };
+    const revision = process.env.RENDER_GIT_COMMIT;
+    return {
+      ok: true,
+      revision:
+        revision && /^[a-f0-9]{40}$/i.test(revision)
+          ? revision.slice(0, 12)
+          : undefined,
+    };
   });
   app.get("/api/threads", async (req) => {
     const ai = geminiSettings();
@@ -175,10 +187,16 @@ export async function createApp(test = false) {
       staff: !!process.env.STAFF_TOKEN,
     };
   });
-  const busy = new Set<string>();
-  const locked = async (id: string, fn: () => Promise<unknown>) => {
-    if (busy.has(id)) throw Object.assign(Error(), { statusCode: 409 });
-    busy.add(id);
+  const busy = new Map<string, string>();
+  const clearing = new Set<string>();
+  const locked = async (
+    owner: string,
+    id: string,
+    fn: () => Promise<unknown>,
+  ) => {
+    if (busy.has(id) || clearing.has(owner))
+      throw Object.assign(Error(), { statusCode: 409 });
+    busy.set(id, owner);
     try {
       return await fn();
     } finally {
@@ -204,11 +222,23 @@ export async function createApp(test = false) {
             .optional(),
         })
         .parse(req.body);
-      return locked(threadId, async () => {
+      if (candidate && hasContact(candidate))
+        return res.code(400).send({
+          error:
+            "Remove email addresses, phone numbers and links from the profile.",
+        });
+      return locked(req.owner, threadId, async () => {
         const [existing] = await query(
           "SELECT id,title,updated,turns FROM compass_threads WHERE owner=$1 AND id=$2",
           [req.owner, threadId],
         );
+        if (
+          !existing &&
+          (await query("SELECT 1 FROM compass_threads WHERE id=$1", [threadId]))
+            .length
+        )
+          return res.code(404).send({ error: "Chat unavailable." });
+        const reserve = allowance(req.owner);
         const turns = existing?.turns ?? [];
         if (existing && turns.some((t) => t.id === id))
           return visible(existing);
@@ -216,10 +246,17 @@ export async function createApp(test = false) {
           return res.code(400).send({ error: "Start a new chat to continue." });
         const started = performance.now();
         const [result] = await Promise.all([
-          respond(question, turns, candidate, allowModel && !jobView, jobView),
+          respond(
+            question,
+            turns,
+            candidate,
+            allowModel && !jobView,
+            jobView,
+            reserve,
+          ),
           !allowModel || candidate || jobView
             ? undefined
-            : assess(turns.at(-1), question),
+            : assess(turns.at(-1), question, reserve),
         ]);
         turns.push({
           ...result,
@@ -255,7 +292,7 @@ export async function createApp(test = false) {
       ])
       .parse(req.body);
     const { id, threadId } = feedback;
-    return locked(threadId, async () => {
+    return locked(req.owner, threadId, async () => {
       const [thread] = await query(
         "SELECT id,title,updated,turns FROM compass_threads WHERE id=$1 AND owner=$2",
         [threadId, req.owner],
@@ -276,9 +313,25 @@ export async function createApp(test = false) {
       return visible(thread);
     });
   });
+  app.delete("/api/threads", async (req, res) => {
+    if (clearing.has(req.owner) || [...busy.values()].includes(req.owner))
+      return res
+        .code(409)
+        .send({ error: "Wait for the current change to finish." });
+    clearing.add(req.owner);
+    try {
+      await query(
+        "WITH cleared AS (DELETE FROM compass_threads WHERE owner=$1) DELETE FROM compass_bookmarks WHERE owner=$1",
+        [req.owner],
+      );
+      return { ok: true, saved: [] };
+    } finally {
+      clearing.delete(req.owner);
+    }
+  });
   app.delete("/api/threads/:id", async (req) => {
     const { id } = z.object({ id: uuid }).parse(req.params);
-    return locked(id, async () => {
+    return locked(req.owner, id, async () => {
       await query("DELETE FROM compass_threads WHERE owner=$1 AND id=$2", [
         req.owner,
         id,
@@ -306,10 +359,22 @@ export async function createApp(test = false) {
       const rows = await query(
         "SELECT id,turns FROM compass_threads ORDER BY updated DESC",
       );
-      return rows.map(({ id, turns }) => ({
+      const reports = rows.map(({ id, turns }) => ({
         id,
         turns: turns.map(summarize),
       }));
+      if ((req.query as { daily?: string }).daily !== "1") return reports;
+      const [current] = await query<{ total: number; sentiment: number }>(
+        "SELECT total,sentiment FROM compass_calls WHERE day=(now() AT TIME ZONE 'UTC')::date",
+      );
+      return {
+        reports,
+        daily: {
+          limit: allowance.limit,
+          total: current?.total ?? 0,
+          sentiment: current?.sentiment ?? 0,
+        },
+      };
     },
   );
   app.post(

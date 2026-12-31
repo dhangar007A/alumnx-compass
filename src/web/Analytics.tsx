@@ -19,27 +19,10 @@ import {
   ListFilter,
   Zap,
 } from "lucide-react";
-import type { Meter, Rating } from "../shared.mts";
+import type { Rating, DailyUsage } from "../shared.mts";
 
 export type { Report };
-export const ratings: Rating[] = ["Happy", "Neutral", "Not happy"];
-export function totals(meters: Meter[]) {
-  const sum = (key: "input" | "output" | "thinking" | "nano") =>
-    meters.reduce((s, m) => s + (m[key] ?? 0), 0);
-  const nano = sum("nano"),
-    partial = meters.some((m) => m.nano == null);
-  const unknown = partial && !meters.some((m) => m.nano != null);
-  const usd = unknown ? "" : (nano / 1e9).toFixed(9).replace(/0{1,7}$/, "");
-  return {
-    input: sum("input"),
-    output: sum("output"),
-    thinking: sum("thinking"),
-    tokens: sum("input") + sum("output") + sum("thinking"),
-    usd,
-    costStatus: unknown ? "unknown" : partial ? "partial" : "complete",
-    cost: unknown ? "Unknown" : (partial ? "Partial · " : "") + "$" + usd,
-  };
-}
+import { totals, ratings } from "./usage";
 function exportReport(rows: Report[]) {
   const table = [
     [
@@ -58,6 +41,7 @@ function exportReport(rows: Report[]) {
       "unanswered_reason",
       "knowledge_status",
       "sentiment_status",
+      "app_limit",
       "route",
       "outcome",
       "citation_count",
@@ -99,6 +83,7 @@ function exportReport(rows: Report[]) {
             .map((m) => m.failure ?? "ok")
             .join(" | "),
         ),
+        t.limited ? "yes" : "no",
         trace?.route ?? "",
         outcome(t),
         String(trace?.citations ?? ""),
@@ -180,12 +165,14 @@ export default function Analytics({
   rows,
   staff,
   showStaff,
+  daily,
   revisit,
   login,
 }: {
   rows: Report[];
   staff: boolean;
   showStaff: boolean;
+  daily?: DailyUsage;
   revisit?: (threadId: string, turnId: string) => void;
   login: (token: string) => Promise<void>;
 }) {
@@ -240,7 +227,7 @@ export default function Analytics({
       label: "Estimated cost",
       value: usage.cost,
       icon: Coins,
-      sub: "Gemini list prices",
+      sub: "Saved replies · list prices",
     },
   ];
   const days7 = Array.from({ length: 7 }, (_, i) => {
@@ -283,6 +270,19 @@ export default function Analytics({
           Export CSV
         </button>
       </div>
+      {daily && (
+        <section className="panel">
+          <h3>App-wide AI requests today · UTC</h3>
+          <strong>
+            {daily.total} of {daily.limit} reserved · {daily.sentiment} for
+            sentiment
+          </strong>
+          <small className="sampleNote">
+            Includes failed attempts and deleted chats across all sessions.
+            Check the provider for the actual credit balance.
+          </small>
+        </section>
+      )}
       <div className="reportTabs" role="group" aria-label="Analytics view">
         <button aria-pressed={!traces} onClick={() => showTraces(false)}>
           <BarChart3 />

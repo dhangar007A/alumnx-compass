@@ -529,6 +529,22 @@ test("compact layouts, keyboard search and manual profile", async ({
   await page.getByRole("button", { name: /Review my resume/ }).click();
   await page.getByText("Enter skills manually").click();
   await expect(page.getByLabel(/Skills,/)).toBeEditable();
+  await page.getByLabel(/Skills,/).fill("Python");
+  await page.getByLabel("Target role").fill("demo@example.org");
+  await page.getByRole("button", { name: "Confirm and search jobs" }).click();
+  await expect(page.getByRole("alert")).toContainText("Remove email");
+  await page.keyboard.press("Escape");
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const input = page.getByLabel("Message Compass");
+  await input.fill("Which week covers MCP?");
+  await input.press("Enter");
+  await expect(page.locator(".answer")).toContainText("Week 6");
+  await page.getByLabel("Chat options").click();
+  await page.getByText("Delete all chats", { exact: true }).click();
+  await page.getByText("Permanently delete all").click();
+  await expect(page.getByText("No chats yet")).toBeVisible();
+  await page.reload();
+  await expect(page.getByText("No chats yet")).toBeVisible();
 });
 for (const width of [1440, 390]) {
   test("chat " + width, async ({ page, browser }) => {
