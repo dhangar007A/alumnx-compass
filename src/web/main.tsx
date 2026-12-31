@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
   ArrowUpRight,
+  Route,
   Bookmark,
   ExternalLink,
   CheckCheck,
@@ -49,6 +50,7 @@ import "@fontsource-variable/inter";
 import "@fontsource-variable/manrope";
 import { ProfileForm, type ProfilePreview } from "./ProfileForm";
 import Welcome from "./Welcome";
+const Planner = React.lazy(() => import("./Planner"));
 import type { Report } from "../domain/report.mts";
 import { totals, ratings } from "./usage";
 const Analytics = React.lazy(() => import("./Analytics"));
@@ -218,7 +220,7 @@ function App() {
   const [drag, setDrag] = useState(false);
   const saved = new Set(data.saved);
   const library = new Map<string, Result>();
-  if (modal === "saved")
+  if (modal === "saved" || modal === "planner" || modal === "plans")
     for (const t of data.threads)
       for (const m of [...t.turns].reverse())
         for (const item of m.jobs ?? [])
@@ -465,6 +467,8 @@ function App() {
     about: "About Compass",
     search: "Search chats",
     saved: "Saved jobs",
+    planner: "Career planner",
+    plans: "Career planner",
     jobs: "Find jobs",
     upload: "Review my resume",
   };
@@ -508,6 +512,14 @@ function App() {
         <button className="nav" onClick={() => setModal("saved")}>
           <Bookmark />
           Saved jobs {!!saved.size && <b className="count">{saved.size}</b>}
+        </button>
+        <button
+          className="nav"
+          disabled={busy}
+          onClick={() => setModal("planner")}
+        >
+          <Route />
+          Career planner
         </button>
         <button className="nav" onClick={report}>
           <ChartNoAxesCombined />
@@ -727,6 +739,28 @@ function App() {
                   </div>
                   {i === turns.length - 1 && !pending && (
                     <div className="follow">
+                      {t.sources?.some(
+                        (s) =>
+                          s.id === "plans" ||
+                          (s.id === "fees" && t.plan !== "mentoring"),
+                      ) && (
+                        <button
+                          disabled={busy}
+                          onClick={() => setModal("plans")}
+                        >
+                          Compare side by side
+                        </button>
+                      )}
+                      {(t.topic === "Careers" ||
+                        !!t.week ||
+                        !!t.jobs?.length) && (
+                        <button
+                          disabled={busy}
+                          onClick={() => setModal("planner")}
+                        >
+                          Build my learning path
+                        </button>
+                      )}
                       {followUps(t).map((q) => (
                         <button key={q} disabled={busy} onClick={() => send(q)}>
                           {q}
@@ -883,6 +917,16 @@ function App() {
               <X />
             </button>
           </div>
+          {(modal === "planner" || modal === "plans") && (
+            <React.Suspense fallback={<p>Loading…</p>}>
+              <Planner
+                plans={modal === "plans"}
+                threads={data.threads}
+                jobs={[...library.values()].map((item) => item.job)}
+                ask={send}
+              />
+            </React.Suspense>
+          )}
           {modal === "profile" && preview && (
             <ProfileForm
               candidate={preview}

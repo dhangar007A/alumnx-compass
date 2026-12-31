@@ -12,21 +12,14 @@ export const contact =
   "For questions about a program, email the support team at support@alumnx.com. For calls and WhatsApp, use +91 99490 14298. The office is on the fifth floor of CS Coworking Spaces in Whitefields, Kondapur, Hyderabad, Telangana 500084.";
 export const workshops =
   "Alumnx runs hands-on workshops in Hyderabad and online. Topics include RAG, agents, MCP, Claude automations and spec-driven development.";
-const fees = { standard: 20060, placement: 25000, mentoring: 125000 };
-const rupees = (amount: number) => "₹" + amount.toLocaleString("en-IN");
-export const standard = rupees(fees.standard);
-export const placement = rupees(fees.placement);
-export const mentoring = rupees(fees.mentoring);
-export const difference = rupees(fees.placement - fees.standard);
-export const acceleratorFees = `The Accelerator’s Standard plan is ${standard}. Placement Support is ${placement}. Both include GST. Placement Support costs ${difference} more.`;
-export const mentoringFee = `Personalised AI Mentorship costs ${mentoring} per participant.`;
-export const certificate =
-  "Both Accelerator plans include Saturday sessions and an AI agent project with a certificate.";
-export const guarantee =
-  "Alumnx offers placement assistance, but it does not guarantee employment.";
-export const benefits =
-  "Both plans include daily interview preparation and a personal referral for the top 10 graduates. Only Placement Support includes placement training, mock interviews and placement support for deserving candidates.";
-export const comparison = `Standard costs ${standard} and includes daily interview preparation, but no mock interviews.\n\nPlacement Support costs ${placement} and adds placement training, mock interviews and support for deserving candidates. Both prices include GST. The difference is ${difference}.`;
+import {
+  acceleratorFees,
+  mentoringFee,
+  certificate,
+  benefits,
+  guarantee,
+} from "../domain/plans.mts";
+export * from "../domain/plans.mts";
 
 // Concise factual notes keyed to the Alumnx overview.
 // These notes also give a clean checkout a retrieval index without redistributing the PDF.

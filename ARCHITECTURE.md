@@ -61,6 +61,12 @@ The browser applies the current card filters and reveals up to three more result
 
 The reply stores a reference to the original listing. The browser resolves the link from that turn. The server skips model generation, model assessment and portal calls for these questions. Keyword searches provide listing details only. Personalized skill gaps use the profile from the original search.
 
+### Career planner
+
+The [planner](src/web/Planner.tsx) runs in the browser. Its [practice goals](src/domain/path.mts) group selected topics from page 6. A saved job can supply the target requirements instead. Both paths reuse the job ranker's skill aliases and group unconfirmed skills by verified curriculum week. Unmapped requirements stay visible. The checklist and budget fields are temporary. The optional text export includes the goal, matched and open requirements, project progress and relevant source links.
+
+The chat controller and comparison table share [fee constants](src/domain/plans.mts). The plan suggestion checks the entered budget and mock interview requirement. Adjacent-week questions use only the immediately preceding week. Follow-ups about upgrading require prior plan context.
+
 ## State and service boundaries
 
 | Endpoint | Responsibility |

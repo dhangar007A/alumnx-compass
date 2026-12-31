@@ -114,7 +114,10 @@ export async function createApp(test = false) {
     allowList: (req) =>
       process.env.COMPASS_TEST === "1" &&
       process.env.NODE_ENV === "test" &&
-      req.url.startsWith("/assets/"),
+      req.method === "GET" &&
+      (req.url === "/" ||
+        req.url.startsWith("/assets/") ||
+        req.url === "/compass.svg"),
   });
   app.setErrorHandler((err: any, _, reply) => {
     const status = err instanceof z.ZodError ? 400 : err.statusCode || 500;

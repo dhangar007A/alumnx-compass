@@ -1,6 +1,6 @@
 // Page 6 of the overview, ordered by week. The same text backs citations and
 // individual project answers in both index modes.
-const curriculum = [
+export const curriculum = [
   {
     topic: "Week 1 covers generative AI, LLM foundations and APIs.",
     project: "an eCommerce chatbot",
@@ -85,6 +85,26 @@ export function curriculumWeeks(
   question: string,
   previous?: number,
 ): number[] | "clarify" | undefined {
+  if (previous) {
+    if (
+      /^(?:and )?(?:what comes next|what follows(?: that)?|what about the next one|next)[?.! ]*$/i.test(
+        question,
+      )
+    )
+      return [previous + 1];
+    if (
+      /^(?:and )?(?:what came before(?: that)?|what about the previous one)[?.! ]*$/i.test(
+        question,
+      )
+    )
+      return [previous - 1];
+    if (
+      /^what (?:do|will) (?:we|i) (?:build|make|create)(?: then| there)?[?.! ]*$/i.test(
+        question,
+      )
+    )
+      return [previous];
+  }
   if (
     /\b(?:price|fees?|cost|money|refund|salary|workshops?|exams?|interviews?|certificates?)\b/i.test(
       question,

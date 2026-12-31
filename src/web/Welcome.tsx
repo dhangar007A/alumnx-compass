@@ -30,10 +30,10 @@ const cards = [
     action: "upload",
   },
   {
-    name: "Career guidance",
-    desc: "Discover your path into AI engineering",
+    name: "Build my learning path",
+    desc: "Check skills and plan weekly projects",
     icon: Route,
-    action: "How do I get started as an AI engineer?",
+    action: "planner",
   },
 ];
 const examples = [
@@ -87,7 +87,7 @@ export default function Welcome({
             key={name}
             disabled={busy}
             onClick={() =>
-              action === "jobs" || action === "upload"
+              action === "jobs" || action === "upload" || action === "planner"
                 ? open(action)
                 : send(action)
             }

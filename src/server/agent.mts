@@ -625,6 +625,10 @@ export async function respond(
     );
   if (
     (mock ||
+      (previous?.sources?.some((s) => s.id === "plans" || s.id === "fees") &&
+        /^(?:what (?:does the extra (?:money|fee) (?:buy|get) me|do i get (?:for paying more|for the extra (?:money|fee)))|is (?:the upgrade|placement support) worth it)[?.! ]*$/i.test(
+          q,
+        )) ||
       /interview prep|cheaper one|compare.*plan|difference.*plan/i.test(q) ||
       (previous?.sources?.some((s) => s.id === "plans" || s.id === "fees") &&
         !/\b(exams?|certification|api|workshops?|tokens?)\b/i.test(q) &&

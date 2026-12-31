@@ -28,6 +28,14 @@ Open [Compass on port 4173](http://127.0.0.1:4173). The dev command type-checks,
    Under **Reply traces**, select **Needs review** to find missing results, negative feedback and flagged model attempts. Expand a trace and choose **Open reply in chat** to inspect your original conversation.
 7. Ask “Which week covers MCP?” and then “What do we build that week?” Expand the source to check the weekly project on page 6. Ask “How many mock interviews do I get?” to see how Compass handles a benefit without a published count.
 
+## Plan a learning path
+
+Choose **Build my learning path** on the welcome screen or **Career planner** in the sidebar. Pick a practice goal or a saved job and review your skills. The planner counts matches with the target skill list. It cannot evaluate proficiency, eligibility or hiring odds.
+
+For a quick example, choose **Build a RAG assistant** and enter “LLM, embeddings”. Check the remaining activities against page 6. Tick off completed projects and download the checklist before leaving the dialog. Asking about a week sends just the displayed week question to chat. The planner keeps your edits and checklist in memory while the dialog is open.
+
+Use **Compare plans** to check the two Accelerator fees, benefits and referral conditions. Try a ₹22,000 limit with mock interviews required. Neither plan meets both constraints. Personalised AI Mentorship is a separate program.
+
 ## Configure integrations
 
 Copy `.env.example` to `.env` if you do not have one. Set only the variables you need and restart the service. Keep all credentials on the server.

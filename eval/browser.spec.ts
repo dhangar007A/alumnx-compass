@@ -3,6 +3,47 @@ import { rank } from "../src/domain/ranking.mts";
 import { answerListing } from "../src/domain/listing.mts";
 import type { Turn, Job } from "../src/shared.mts";
 test.use({ channel: "chrome" });
+test("career planner keeps skills local, exports progress and opens a cited chat", async ({
+  page,
+}) => {
+  const posts: string[] = [];
+  page.on("request", (r) => {
+    if (r.method() === "POST") posts.push(r.postData() ?? "");
+  });
+  await page.goto("/");
+  await page.getByRole("button", { name: /Build my learning path/ }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Learning goal").selectOption("1");
+  await dialog.getByLabel("Skills you already use").fill("RAG, private skill");
+  await expect(dialog).toContainText("1 of 5 target skills");
+  await dialog.getByLabel("Complete week 4").click();
+  await expect(dialog).toContainText("1 of 3 done");
+  const download = page.waitForEvent("download");
+  await dialog.getByRole("button", { name: "Download learning path" }).click();
+  let text = "";
+  for await (const chunk of await (await download).createReadStream())
+    text += chunk;
+  expect(text).toContain("[x] Week 4");
+  expect(text).not.toContain("private skill");
+  await page.screenshot({ path: "tmp/path.png" });
+  await dialog.getByText("Compare plans", { exact: true }).click();
+  await dialog.getByLabel(/Maximum fee/).fill("22000");
+  await dialog.getByLabel("I need mock interviews").check();
+  await expect(dialog).toContainText("Neither plan meets both needs");
+  await expect(dialog).toContainText("₹4,940");
+  for (const width of [390, 320]) {
+    await page.setViewportSize({ width, height: 820 });
+    expect(
+      await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth),
+    ).toBe(true);
+    await page.screenshot({ path: "tmp/plans-" + width + ".png" });
+  }
+  await dialog.getByText("Learning path", { exact: true }).click();
+  expect(posts).toEqual([]);
+  await dialog.getByText("Ask about week 4").click();
+  await expect(page.locator(".answer")).toContainText("RAG chatbot");
+  expect(posts.join("")).not.toContain("private skill");
+});
 
 test("scoped outcomes, listing feedback and reply traces reconcile with a redacted CSV", async ({
   page,
@@ -260,6 +301,20 @@ test("compares two bookmarks from separate searches locally and follows the visi
   });
   await page.setViewportSize({ width: 1366, height: 890 });
   await page.goto("/");
+  await page.getByRole("button", { name: "Career planner" }).click();
+  await page
+    .getByLabel("Learning goal")
+    .selectOption({ label: "API Developer · Coral" });
+  await expect(page.getByRole("dialog")).toContainText(
+    "2 of 4 target skills confirmed",
+  );
+  await expect(page.getByRole("dialog")).toContainText(
+    "No verified curriculum activity for Redis",
+  );
+  await expect(
+    page.getByRole("link", { name: "Original listing" }),
+  ).toHaveAttribute("href", raw[1].url);
+  await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Saved jobs 3" }).click();
   const dialog = page.getByRole("dialog");
   const traffic: string[] = [];

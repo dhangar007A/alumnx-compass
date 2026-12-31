@@ -41,7 +41,7 @@ const aliases = new Map([
   ["retrieval augmented generation", "rag"],
   ["model context protocol", "mcp"],
 ]);
-function canonical(s: string) {
+export function canonical(s: string) {
   const name = clean(s);
   return aliases.get(name) ?? name;
 }

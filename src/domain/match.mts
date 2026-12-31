@@ -54,6 +54,10 @@ export function matchInfo(item: Result) {
 
 const knownNames: Record<string, string> = {
   rag: "RAG",
+  "rag evaluation": "RAG evaluation",
+  "ai agents": "AI agents",
+  "llm apis": "LLM APIs",
+  "graph rag": "Graph RAG",
   mcp: "MCP",
   sql: "SQL",
   javascript: "JavaScript",

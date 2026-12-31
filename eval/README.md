@@ -103,6 +103,12 @@ Both Compass versions retained all 30 eligible rows with zero filter violations.
 
 API tests separately check model opt-out, unrelated follow-ups, rejected evidence, replayed turn IDs, shared allowance exhaustion, owner-scoped deletion and contact details in edited profiles. The browser test verifies that deletion survives reload.
 
+## Planner regression checks
+
+`npm run eval:planner` covers [10 authored conversations](planner.json). Before tuning, both indexes passed 6 of 10 at revision `6b8adc9`. Misses concerned the additional plan fee, adjacent weeks and the weekly project. After routing changes both passed 10 of 10. These examples now serve as regressions. They cannot measure performance on unseen learner questions.
+
+Domain tests cover fee boundaries and unsupported skills. The browser suite exercises a fictional saved job, a manual profile, a downloaded checklist, a budget conflict and a follow-up sent without the planner’s skill text. The in-memory browser server exempts repeated page and asset loads from throttling. API limits remain enabled.
+
 ## Runtime measurements
 
 Open **Analytics** and choose a conversation and time period. Day boundaries use the browser’s local time. The overview and export use the same selection. The activity chart shows at most the last seven days. The server stores observations with turns in PostgreSQL or PGlite.

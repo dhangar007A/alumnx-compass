@@ -1,4 +1,25 @@
 import { extractProfile } from "../src/domain/profile.mts";
+import { learningPath } from "../src/domain/path.mts";
+import { suggestPlan } from "../src/domain/plans.mts";
+test("planner respects GST-inclusive fee boundaries and mock interview requirements", () => {
+  assert.match(suggestPlan(20059, false), /Neither/);
+  assert.match(suggestPlan(20060, false), /Standard/);
+  assert.match(suggestPlan(24999, true), /Neither/);
+  assert.match(suggestPlan(25000, true), /Placement Support/);
+});
+test("learning paths deduplicate evidence and never make up lessons", () => {
+  const path = learningPath(
+    ["RAG", "retrieval augmented generation", "Redis", "MCP", "embeddings"],
+    ["RAG"],
+  );
+  assert.deepEqual(path.covered, ["rag"]);
+  assert.deepEqual(
+    path.steps.map((s) => s.week),
+    [4, 6],
+  );
+  assert.deepEqual(path.unmapped, ["redis"]);
+  assert.equal(learningPath([], ["LangGraph"]).steps.length, 0);
+});
 import { compareJobs, reviewedProfiles } from "../src/domain/comparison.mts";
 import type { Thread } from "../src/shared.mts";
 import { roleFor } from "../src/domain/roles.mts";
