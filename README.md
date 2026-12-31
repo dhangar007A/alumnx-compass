@@ -30,6 +30,8 @@ Open [Compass on port 4173](http://127.0.0.1:4173). The dev command type-checks,
 
 ## Plan a learning path
 
+Press Ctrl+K to search chat titles, questions and answers. Select a matching excerpt to jump to the reply. Unsent messages stay in memory when switching chats and disappear on reload. Escape returns keyboard focus to the control that opened a dialog.
+
 Choose **Build my learning path** on the welcome screen or **Career planner** in the sidebar. Pick a practice goal or a saved job and review your skills. The planner counts matches with the target skill list. It cannot evaluate proficiency, eligibility or hiring odds.
 
 For a quick example, choose **Build a RAG assistant** and enter “LLM, embeddings”. Check the remaining activities against page 6. Tick off completed projects and download the checklist before leaving the dialog. Asking about a week sends just the displayed week question to chat. The planner keeps your edits and checklist in memory while the dialog is open.

@@ -87,7 +87,7 @@ export function curriculumWeeks(
 ): number[] | "clarify" | undefined {
   if (previous) {
     if (
-      /^(?:and )?(?:what comes next|what follows(?: that)?|what about the next one|next)[?.! ]*$/i.test(
+      /^(?:and )?(?:what comes next|what follows(?: that)?|what about the next one|what about the one after that|next)[?.! ]*$/i.test(
         question,
       )
     )

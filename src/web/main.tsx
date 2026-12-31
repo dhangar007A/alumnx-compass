@@ -207,12 +207,20 @@ function App() {
   const visible =
     modal !== "search"
       ? []
-      : data.threads.filter((t) =>
-          (t.title + " " + t.turns.map((m) => m.question).join(" "))
-            .toLowerCase()
-            .includes(filter.toLowerCase()),
-        );
+      : data.threads.flatMap((t) => {
+          const query = filter.trim().toLowerCase();
+          if (!query || t.title.toLowerCase().includes(query))
+            return [{ thread: t, match: undefined as Turn | undefined }];
+          const match = t.turns.find(
+            (m) =>
+              m.question.toLowerCase().includes(query) ||
+              m.answer.toLowerCase().includes(query),
+          );
+          return match ? [{ thread: t, match }] : [];
+        });
   const dialog = useRef<HTMLDialogElement>(null);
+  const opener = useRef<HTMLElement | null>(null);
+  const drafts = useRef(new Map<string, string>());
   // Keep the original IDs only in memory. No drafts or profiles in local storage.
   const [unconfirmed, setUnconfirmed] = useState<TurnRequest>();
   const [marking, setMarking] = useState(false);
@@ -244,7 +252,22 @@ function App() {
   }
   useEffect(() => {
     const target = dialog.current;
-    if (modal && target && !target.open) target.showModal();
+    if (modal && target && !target.open) {
+      opener.current =
+        document.activeElement instanceof HTMLElement
+          ? document.activeElement
+          : null;
+      target.showModal();
+    }
+    if (!modal && opener.current) {
+      const previous = opener.current;
+      opener.current = null;
+      if (document.activeElement === document.body && !pending) {
+        previous.focus({ preventScroll: true });
+        if (document.activeElement === document.body)
+          input.current?.focus({ preventScroll: true });
+      }
+    }
     if (modal) {
       setDrawer(false);
       setDrag(false);
@@ -253,11 +276,14 @@ function App() {
     if (modal === "search") setFilter("");
     if (modal !== "analytics") setStaff(undefined);
   }, [modal]);
-  function choose(id: string) {
+  function choose(id: string, discard = false) {
+    if (!discard && draft) drafts.current.set(active, draft);
+    else drafts.current.delete(active);
     setUnconfirmed(undefined);
     setActive(id);
     localStorage.setItem("thread", id);
-    setDraft("");
+    setDraft(drafts.current.get(id) ?? "");
+    drafts.current.delete(id);
     setError("");
     setDrawer(false);
     setModal("");
@@ -428,7 +454,8 @@ function App() {
         saved,
         threads: all ? [] : d.threads.filter((t) => t.id !== active),
       }));
-      choose("");
+      if (all) drafts.current.clear();
+      choose("", true);
     } catch (e) {
       setModal("");
       setError((e as Error).message);
@@ -996,15 +1023,25 @@ function App() {
                 placeholder="Search your conversations"
                 onChange={(e) => setFilter(e.target.value)}
               />
-              {visible.map((t) => (
+              {visible.map(({ thread: t, match }) => (
                 <button
                   disabled={busy}
                   className="nav"
                   key={t.id}
-                  onClick={() => choose(t.id)}
+                  onClick={() => {
+                    choose(t.id);
+                    if (match) setDestination(match.id);
+                  }}
                 >
                   <MessageCircle />
-                  <span>{t.title}</span>
+                  <span>
+                    {t.title}
+                    {match && (
+                      <small className="searchPreview">
+                        {searchExcerpt(match, filter)}
+                      </small>
+                    )}
+                  </span>
                 </button>
               ))}
               {!visible.length && <p>No conversations found.</p>}
@@ -1203,6 +1240,19 @@ function App() {
         </dialog>
       )}
     </div>
+  );
+}
+function searchExcerpt(turn: Turn, filter: string) {
+  const query = filter.trim().toLowerCase();
+  const text = turn.question.toLowerCase().includes(query)
+    ? turn.question
+    : turn.answer;
+  const index = text.toLowerCase().indexOf(query);
+  const start = Math.max(0, index - 25);
+  return (
+    (start ? "…" : "") +
+    text.slice(start, start + 90) +
+    (text.length > start + 90 ? "…" : "")
   );
 }
 function CopyButton({ text }: { text: string }) {

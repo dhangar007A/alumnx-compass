@@ -116,7 +116,7 @@ const notes: [string, number, string, string][] = [
     "industry",
     13,
     "Industrial projects",
-    "Projects include stock screening and backtesting, plus a computer vision application that checks capacitor labels and counts units.",
+    "Projects include stock screening and backtesting. A computer vision application checks capacitor labels and counts units.",
   ],
   [
     "drone",

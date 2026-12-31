@@ -1,0 +1,147 @@
+[
+  [
+    [
+      "Can I attend the weekday live class after work? What time does it start?"
+    ],
+    "schedule",
+    [
+      "9.10 PM",
+      "IST"
+    ]
+  ],
+  [
+    [
+      "When can a TA help me debug my code?"
+    ],
+    "schedule",
+    [
+      "11 AM",
+      "5.7 PM"
+    ]
+  ],
+  [
+    [
+      "How many hours should I set aside on Saturdays?"
+    ],
+    "schedule",
+    [
+      "11 AM",
+      "4 PM"
+    ]
+  ],
+  [
+    [
+      "Does the cheaper option still include daily interview prep?"
+    ],
+    "plans",
+    [
+      "daily interview preparation",
+      "Standard"
+    ]
+  ],
+  [
+    [
+      "Does Standard include mock interviews?",
+      "How many do I get on Placement Support?"
+    ],
+    "missing",
+    []
+  ],
+  [
+    [
+      "I need a guaranteed placement in writing. Can you promise that?"
+    ],
+    "plans",
+    [
+      "does not guarantee"
+    ]
+  ],
+  [
+    [
+      "Can I pay the Accelerator fee using my employer's voucher?"
+    ],
+    "missing",
+    []
+  ],
+  [
+    [
+      "What's the price of Standard?",
+      "Does that figure include GST?"
+    ],
+    "fees",
+    [
+      "GST",
+      "20,060"
+    ]
+  ],
+  [
+    [
+      "Is mentorship suitable for a nontechnical VP?"
+    ],
+    "mentoring-audience",
+    [
+      "No previous technical"
+    ]
+  ],
+  [
+    [
+      "Which week covers vector databases?",
+      "What about the one after that?"
+    ],
+    "curriculum@6",
+    [
+      "Week 5"
+    ]
+  ],
+  [
+    [
+      "Which week covers LangGraph?",
+      "How much is mentorship?",
+      "What do we build that week?"
+    ],
+    "clarify",
+    [
+      "which week"
+    ]
+  ],
+  [
+    [
+      "What does a forward deployed engineer actually do with a client?"
+    ],
+    "roles",
+    [
+      "customer",
+      "deploy"
+    ]
+  ],
+  [
+    [
+      "How much does the farm drone cost?"
+    ],
+    "missing",
+    []
+  ],
+  [
+    [
+      "Can the pet clinic bot book an appointment?"
+    ],
+    "clinic",
+    [
+      "appointment"
+    ]
+  ],
+  [
+    [
+      "What is the deadline for submitting my application?"
+    ],
+    "missing",
+    []
+  ],
+  [
+    [
+      "Are visa fees covered by Placement Support?"
+    ],
+    "missing",
+    []
+  ]
+]

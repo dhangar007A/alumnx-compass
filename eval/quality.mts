@@ -84,13 +84,15 @@ const cases: Scenario[] = [
   [["Is travel covered in the Accelerator fee?"], "missing"],
   [["What are the office hours of the visa desk?"], "missing"],
 ];
-const suite = process.argv.includes("--planner")
-  ? "planner"
-  : process.argv.includes("--release")
-    ? "release"
-    : process.argv.includes("--grounding")
-      ? "grounding"
-      : "review";
+const suite = process.argv.includes("--learner")
+  ? "learner"
+  : process.argv.includes("--planner")
+    ? "planner"
+    : process.argv.includes("--release")
+      ? "release"
+      : process.argv.includes("--grounding")
+        ? "grounding"
+        : "review";
 const review = process.argv.includes("--review") || suite !== "review";
 const additional: Scenario[] = review
   ? (

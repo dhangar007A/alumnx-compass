@@ -3,6 +3,43 @@ import { rank } from "../src/domain/ranking.mts";
 import { answerListing } from "../src/domain/listing.mts";
 import type { Turn, Job } from "../src/shared.mts";
 test.use({ channel: "chrome" });
+test("unsent drafts survive chat changes, answer search and keyboard dialogs", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1366, height: 820 });
+  await page.goto("/");
+  const input = page.getByLabel("Message Compass");
+  const upload = page.getByRole("button", { name: "Attach resume" });
+  await upload.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(upload).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(input).toBeFocused();
+  await input.fill("Which week covers embeddings?");
+  await input.press("Enter");
+  await expect(page.locator(".answer")).toContainText("RAG chatbot");
+  await input.fill("unsent week question");
+  await page.getByRole("button", { name: "New chat" }).click();
+  await expect(input).toHaveValue("");
+  await input.fill("unsent new question");
+  await page.keyboard.press("Control+k");
+  await page.getByPlaceholder("Search your conversations").fill("RAG chatbot");
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: /RAG chatbot/ })
+    .click();
+  await expect(page.locator(".reply")).toBeFocused();
+  await expect(input).toHaveValue("unsent week question");
+  await page.getByRole("button", { name: "New chat" }).click();
+  await expect(input).toHaveValue("unsent new question");
+  expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toContain(
+    "unsent",
+  );
+  await page.reload();
+  await expect(input).toHaveValue("");
+});
 test("career planner keeps skills local, exports progress and opens a cited chat", async ({
   page,
 }) => {

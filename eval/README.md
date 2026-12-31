@@ -109,6 +109,12 @@ API tests separately check model opt-out, unrelated follow-ups, rejected evidenc
 
 Domain tests cover fee boundaries and unsupported skills. The browser suite exercises a fictional saved job, a manual profile, a downloaded checklist, a budget conflict and a follow-up sent without the planner’s skill text. The in-memory browser server exempts repeated page and asset loads from throttling. API limits remain enabled.
 
+## Learner scenario review
+
+`npm run eval:learner` checks [16 additional conversations](learner.json). At `960ee9b`, both indexes passed 12 of 16. Failed cases involved GST after a fee question, employer vouchers, unspecified mock interview counts and an adjacent curriculum week. With the routing fixes both passed 16 of 16, including 10 sourced answers, five abstentions and one clarification. These examples were authored for this review and are now regression cases. They are not an independent estimate of real-world accuracy.
+
+In a separate live check with synthetic inputs, the first generated computer vision answer failed evidence validation. The bundled note now separates stock screening from computer vision, and the generation prompt asks for complete verbatim sentences. The validator remained unchanged. A subsequent live run passed the cited answer, duplicate replay, sentiment and abstention checks. These two runs do not isolate which change helped or rule out model variability.
+
 ## Runtime measurements
 
 Open **Analytics** and choose a conversation and time period. Day boundaries use the browser’s local time. The overview and export use the same selection. The activity chart shows at most the last seven days. The server stores observations with turns in PostgreSQL or PGlite.
