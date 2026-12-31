@@ -24,7 +24,8 @@ Open [Compass on port 4173](http://127.0.0.1:4173). The dev command type-checks,
 3. Choose **Review my resume**. Enter skills manually or upload a fictional PDF, DOC or DOCX up to 5 MB. Confirm your target role, skills, experience and education. Use the match filters to explore direct matches, stretch roles and transferable skills. Open **Why this match?** to check the experience gap and scoring, then bookmark a role in **Saved jobs**.
 4. Filter the cards and ask “Tell me about job 2” or choose **Ask about this job**. Try “Which skills am I missing?” and “Where can I learn those skills?” on a profile search. “Show more” reveals up to three more matching cards from the same results.
 5. Open **Saved jobs** and select two roles, even from different searches. Choose **Compare**, review or enter one profile, then select **Compare these jobs**. Check the side-by-side requirements and any relevant activities from page 6. Try **Edit profile** to see how another year of experience changes the comparison. These edits stay in the dialog and leave the original chats unchanged.
-6. Rate a reply. Open **Analytics** to compare ratings, response times and estimated usage costs. Change the date or chat filter and export the breakdown as CSV. Search previous chats with Ctrl+K.
+6. Rate a reply and mark a job card helpful or unhelpful. Open **Analytics** to compare knowledge coverage, job searches, feedback, response times and estimated usage costs. Select a date range or chat and export the breakdown as CSV.
+   Under **Reply traces**, select **Needs review** to find missing results, negative feedback and flagged model attempts. Expand a trace and choose **Open reply in chat** to inspect your original conversation.
 7. Ask “Which week covers MCP?” and then “What do we build that week?” Expand the source to check the weekly project on page 6. Ask “How many mock interviews do I get?” to see how Compass handles a benefit without a published count.
 
 ## Configure integrations
@@ -69,7 +70,7 @@ Restart the app. The server prefers `private/knowledge.json` when present. An op
 
 ## Evaluation and observability
 
-Run the offline retrieval benchmark to compare BM25 with and without aliases. The [evaluation guide](eval/README.md) includes measured results, limitations and reproduction steps. In the app, **Analytics** tracks server response times, unanswered questions, ratings, model tokens and estimated spend.
+Run the offline retrieval benchmark to compare BM25 with and without aliases. The [evaluation guide](eval/README.md) includes measured results, limitations and reproduction steps. In the app, **Analytics** shows which replies cited a source, how often a search returned no listings and how much time and estimated Gemini spend each reply used. Citation counts alone cannot establish correctness. The [metric definitions](eval/README.md#runtime-measurements) explain sample sizes, the treatment of historical data and the limits of these estimates.
 
 ```sh
 npm run verify

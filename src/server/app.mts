@@ -12,6 +12,7 @@ import { fork } from "node:child_process";
 import { z } from "zod";
 import { respond, assess } from "./agent.mts";
 import { geminiSettings } from "./gemini.mts";
+import { summarize } from "../domain/report.mts";
 import type { Thread, Turn } from "../shared.mts";
 
 declare module "fastify" {
@@ -238,13 +239,22 @@ export async function createApp(test = false) {
     },
   );
   app.put("/api/feedback", async (req, res) => {
-    const { id, threadId, rating } = z
-      .object({
-        id: uuid,
-        threadId: uuid,
-        rating: z.enum(["Happy", "Neutral", "Not happy"]),
-      })
+    const feedback = z
+      .union([
+        z.object({
+          id: uuid,
+          threadId: uuid,
+          rating: z.enum(["Happy", "Neutral", "Not happy"]),
+        }),
+        z.object({
+          id: uuid,
+          threadId: uuid,
+          index: z.number().int().nonnegative(),
+          helpful: z.boolean().nullable(),
+        }),
+      ])
       .parse(req.body);
+    const { id, threadId } = feedback;
     return locked(threadId, async () => {
       const [thread] = await query(
         "SELECT id,title,updated,turns FROM compass_threads WHERE id=$1 AND owner=$2",
@@ -252,7 +262,13 @@ export async function createApp(test = false) {
       );
       const message = thread?.turns.find((t) => t.id === id);
       if (!message) return res.code(404).send({ error: "Reply unavailable." });
-      message.rating = rating;
+      if ("rating" in feedback) message.rating = feedback.rating;
+      else {
+        const item = message.jobs?.[feedback.index];
+        if (!item) return res.code(404).send({ error: "Listing unavailable." });
+        if (feedback.helpful === null) delete item.helpful;
+        else item.helpful = feedback.helpful;
+      }
       await query(
         "UPDATE compass_threads SET turns=$1 WHERE id=$2 AND owner=$3",
         [JSON.stringify(thread.turns), threadId, req.owner],
@@ -292,29 +308,7 @@ export async function createApp(test = false) {
       );
       return rows.map(({ id, turns }) => ({
         id,
-        turns: turns.map(
-          ({
-            topic,
-            meter,
-            created,
-            missing,
-            retry,
-            estimate,
-            rating,
-            id,
-            duration,
-          }) => ({
-            duration,
-            topic,
-            meter,
-            created,
-            missing,
-            retry,
-            estimate,
-            rating,
-            id,
-          }),
-        ),
+        turns: turns.map(summarize),
       }));
     },
   );

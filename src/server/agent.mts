@@ -285,7 +285,8 @@ export async function respond(
   allowModel = true,
   jobView?: JobView,
 ): Promise<Reply> {
-  if (jobView) return answerListing(q, history, jobView);
+  if (jobView)
+    return { ...answerListing(q, history, jobView), jobAction: "Listing" };
   const faq = !profile && matchFAQ(q);
   if (faq) return faq;
   const previous = history.at(-1);
@@ -706,11 +707,17 @@ export async function respond(
         "Admissions",
       );
   }
+  const started = performance.now();
   const pool = search(q + (namedPlan ? " " + namedPlan : "")).map(
     (hit) => hit.section,
   );
+  const lookup = {
+    candidates: pool.length,
+    duration: Math.round(performance.now() - started),
+  };
   const meter: Meter[] = [];
   const missing = {
+    lookup,
     answer: unknown,
     topic: "Other",
     missing: true,
@@ -732,8 +739,10 @@ export async function respond(
               ? "The AI request limit was reached. Please try again in a minute."
               : "I couldn’t complete the knowledge check. Please try again.",
       };
+    const rank = pool.findIndex((s) => out.sources.some((c) => c.id === s.id));
     return {
       ...out,
+      lookup: { ...lookup, citedRank: rank < 0 ? undefined : rank + 1 },
       meter,
       topic: out.sources.some((s) => s.page >= 9) ? "Careers" : "Programs",
     };
@@ -800,6 +809,7 @@ export async function respond(
       [best.section.id],
       "Knowledge base",
     ),
+    lookup: { ...lookup, citedRank: pool.indexOf(best.section) + 1 },
     meter,
   };
 }

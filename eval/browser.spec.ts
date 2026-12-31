@@ -4,6 +4,157 @@ import { answerListing } from "../src/domain/listing.mts";
 import type { Turn, Job } from "../src/shared.mts";
 test.use({ channel: "chrome" });
 
+test("scoped outcomes, listing feedback and reply traces reconcile with a redacted CSV", async ({
+  page,
+}) => {
+  const created = new Date().toISOString();
+  const base = {
+    created,
+    question: "Private message",
+    answer: "Private reply",
+    duration: 250,
+    topic: "Other",
+  };
+  const jobs = rank({ skills: ["Python"] }, [
+    {
+      title: "Internal job",
+      url: "https://example.org/private",
+      requiredSkills: ["Python"],
+    },
+  ]);
+  const turns: Turn[] = [
+    { ...base, id: "hello", question: "Thanks", sources: [] },
+    {
+      ...base,
+      id: "policy",
+      missing: true,
+      rating: "Not happy",
+      lookup: { duration: 1, candidates: 3 },
+    },
+    {
+      ...base,
+      id: "empty",
+      topic: "Jobs",
+      jobAction: "Filter",
+      workMode: "remote",
+      jobs: [],
+      missing: true,
+      shortlistSize: 2,
+    },
+    {
+      ...base,
+      id: "results",
+      topic: "Jobs",
+      jobAction: "Profile search",
+      jobDuration: 222,
+      jobs,
+      shortlistSize: 1,
+    },
+  ];
+  const thread = {
+    id: "current",
+    title: "Private chat",
+    turns,
+    updated: created,
+  };
+  await page.addInitScript(() => localStorage.setItem("thread", "current"));
+  await page.route("**/api/threads", (route) =>
+    route.fulfill({
+      json: {
+        threads: [
+          thread,
+          {
+            ...thread,
+            id: "second",
+            title: "Second",
+            turns: [
+              { ...turns[1], id: "yesterday", created: "2020-01-01T00:00:00Z" },
+            ],
+          },
+        ],
+        saved: [],
+        jobs: true,
+      },
+    }),
+  );
+  await page.route("**/api/feedback", (route) => {
+    const payload = route.request().postDataJSON();
+    expect(payload).toMatchObject({
+      threadId: "current",
+      id: "results",
+      index: 0,
+      helpful: true,
+    });
+    turns[3].jobs![0].helpful = true;
+    return route.fulfill({ json: thread });
+  });
+  await page.setViewportSize({ width: 1366, height: 900 });
+  await page.goto("/");
+  const vote = page.getByRole("button", {
+    name: "Helpful listing",
+    exact: true,
+  });
+  await vote.click();
+  await expect(vote).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("button", { name: "Analytics" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByText("Of 2 knowledge questions")).toBeVisible();
+  await dialog.getByLabel("Time period").selectOption("1");
+  await expect(dialog.locator(".metrics").nth(0)).toContainText("3 requests");
+  await dialog
+    .getByLabel("Conversation", { exact: true })
+    .selectOption("current");
+  await expect(dialog.getByText("Of 1 knowledge question")).toBeVisible();
+  const rate = (label: string) =>
+    dialog.locator(".rate").filter({ hasText: label });
+  await expect(rate("Helpful listings")).toContainText("1 of 1");
+  await expect(rate("Empty filters")).toContainText("1 of 1");
+  await expect(rate("Replies rated")).toContainText("1 of 3");
+  await page.screenshot({ path: "tmp/outcomes.png" });
+  await dialog.getByRole("button", { name: /Reply traces/ }).click();
+  await dialog.getByRole("button", { name: "Needs review (2)" }).click();
+  await expect(dialog.locator(".traceItem")).toHaveCount(2);
+  await dialog.getByText("Unanswered", { exact: true }).click();
+  await expect(dialog).toContainText("3 sections");
+  for (const width of [1366, 390, 320]) {
+    await page.setViewportSize({ width, height: 820 });
+    expect(
+      await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth),
+    ).toBe(true);
+    if (width === 390) await page.screenshot({ path: "tmp/traces.png" });
+  }
+  const download = page.waitForEvent("download");
+  await dialog.getByText("Export CSV").click();
+  let report = "";
+  for await (const chunk of await (await download).createReadStream())
+    report += chunk;
+  expect(report).not.toMatch(
+    /private|example\.org|Internal job|2020-01-01|Python/i,
+  );
+  const lines = report
+    .split("\r\n")
+    .map((line) => line.slice(1, -1).split('","'));
+  const column = (key: string) =>
+    lines.slice(1).map((row) => row[lines[0].indexOf(key)]);
+  expect(column("unanswered")).toEqual(["no", "yes", "no", "no"]);
+  expect(column("outcome")).toEqual([
+    "Greeting",
+    "Unanswered",
+    "Empty filter",
+    "Jobs found",
+  ]);
+  expect(column("helpful_votes")).toEqual(["0", "0", "0", "1"]);
+  await dialog.getByRole("button", { name: "Overview" }).click();
+  expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
+    true,
+  );
+  await dialog.getByRole("button", { name: /Reply traces/ }).click();
+  await dialog.getByText("Unanswered", { exact: true }).click();
+  await dialog.getByRole("button", { name: "Open reply in chat" }).click();
+  await expect(page.locator("#reply-policy")).toBeFocused();
+  await expect(page.locator("#reply-policy")).toBeInViewport();
+});
+
 test("compares two bookmarks from separate searches locally and follows the visible job", async ({
   page,
 }) => {

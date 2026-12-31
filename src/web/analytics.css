@@ -1,0 +1,248 @@
+.reply:focus {
+  outline: 2px solid var(--teal);
+  outline-offset: 4px;
+  border-radius: 12px;
+}
+.revisit {
+  margin-top: 6px;
+  font-size: 13px;
+  background: #deeee9;
+  color: #006651;
+  font-weight: 600;
+}
+.jobVote,
+.jobVote button,
+.reportTabs,
+.reportTabs button,
+.outcomes h3,
+.timing h3,
+.traceIntro,
+.traceItem summary,
+.rate {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.jobVote {
+  border-top: 1px solid var(--edge);
+  padding-top: 8px;
+  margin-top: 10px;
+  color: var(--dim);
+  font-size: 12px;
+  flex-wrap: wrap;
+}
+.jobVote button,
+.traceIntro button,
+.reportTabs button {
+  font-size: 12px;
+  font-weight: 600;
+  color: #49635e;
+  border-radius: 9px;
+}
+.jobVote button:first-child {
+  margin-left: auto;
+}
+.jobVote svg,
+.reportTabs svg,
+.traceItem svg {
+  width: 15px;
+  height: 15px;
+}
+.jobVote button[aria-pressed="true"],
+.traceIntro button[aria-pressed="true"] {
+  color: #006952;
+  background: #d9f5e9;
+}
+.jobVote button:last-child[aria-pressed="true"] {
+  color: #963915;
+  background: #ffebdf;
+}
+.reportTabs {
+  margin-bottom: 14px;
+  gap: 4px;
+}
+.reportTabs button {
+  padding: 9px 12px;
+}
+.reportTabs button[aria-pressed="true"] {
+  background: #006c5b;
+  color: white;
+}
+.reportTabs span {
+  opacity: 0.85;
+  font-weight: 500;
+}
+.outcomes,
+.times {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+.outcomes,
+.timing,
+.traceList section {
+  margin-top: 12px;
+}
+.outcomes h3 svg,
+.timing h3 svg {
+  width: 17px;
+  height: 17px;
+  color: var(--teal);
+}
+.outcomes small,
+.timing small,
+.traceList small,
+.sampleNote {
+  display: block;
+  font-size: 12px;
+  font-weight: 400;
+  color: #536f69;
+  line-height: 1.55;
+}
+.rate {
+  font-size: 12.5px;
+  padding: 7px 0;
+  border-top: 1px solid #edf3f0;
+  font-variant-numeric: tabular-nums;
+}
+.rate small,
+.timing h3 small {
+  margin-left: auto;
+  white-space: nowrap;
+}
+.rate b {
+  text-align: right;
+  min-width: 36px;
+  color: #006952;
+}
+.rate b.attention {
+  color: #a1461c;
+}
+.outcomes section > small,
+.timing > small {
+  margin-top: 7px;
+}
+.times > div + div {
+  padding-left: 16px;
+  border-left: 1px solid var(--edge);
+}
+.times b {
+  font: 800 21px var(--heading);
+  display: block;
+  margin: 3px 0;
+}
+.sampleNote {
+  margin: 8px 4px;
+}
+.traceIntro {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.traceIntro button {
+  background: white;
+  border: 1px solid #c9dfd8;
+}
+.traceList,
+.analytics .panel,
+.analytics .metrics {
+  overflow-wrap: anywhere;
+}
+.traceItem {
+  border-top: 1px solid var(--edge);
+}
+.traceItem summary {
+  display: grid;
+  grid-template-columns: 18px 1.1fr 1fr 1.3fr;
+  cursor: pointer;
+  font-size: 13px;
+  padding: 13px 0;
+}
+.traceItem[open] summary svg {
+  transform: rotate(90deg);
+}
+.traceItem summary > span:last-child {
+  text-align: right;
+}
+.traceFlag,
+.traceOk {
+  background: #dff5ee;
+  color: #006651;
+  border-radius: 7px;
+  padding: 5px 8px;
+  justify-self: start;
+  font-size: 12px;
+  font-weight: 600;
+}
+.traceFlag {
+  background: #fff1da;
+  color: #8b4610;
+}
+.traceBody {
+  background: #f4f8f7;
+  border-radius: 12px;
+  padding: 10px 15px;
+  margin-bottom: 12px;
+}
+.traceBody > div {
+  display: grid;
+  grid-template-columns: 115px 1fr;
+  gap: 8px;
+  font-size: 13px;
+  padding: 6px 0;
+  line-height: 1.6;
+}
+@media (max-width: 900px) {
+  .outcomes {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+}
+@media (max-width: 760px) {
+  .outcomes,
+  .timing,
+  .traceList section {
+    margin-top: 8px;
+  }
+  .reportTabs button {
+    padding: 9px 7px;
+  }
+  .traceItem summary {
+    grid-template-columns: 16px 1fr 1fr;
+  }
+  .traceItem summary > span:last-child {
+    text-align: left;
+    grid-column: 2/-1;
+  }
+  .traceItem summary > span:last-child small {
+    display: inline;
+    margin-left: 8px;
+  }
+  .traceBody {
+    padding: 8px;
+  }
+  .traceBody > div {
+    grid-template-columns: 80px 1fr;
+    font-size: 12px;
+  }
+  .times {
+    gap: 6px;
+  }
+  .times > div + div {
+    padding-left: 7px;
+  }
+  .times b {
+    font-size: 16px;
+  }
+  .times small {
+    min-height: 38px;
+  }
+  .analytics .scope select {
+    max-width: 100%;
+  }
+  .analytics .metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .analytics .reports {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

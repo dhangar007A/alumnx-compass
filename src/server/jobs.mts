@@ -252,6 +252,12 @@ export async function discover(
       answer:
         "Which role or skill should I search for? Try “Python jobs” or attach a resume for a personalized shortlist.",
     };
+  const jobAction = refine
+    ? "Filter"
+    : candidate
+      ? "Profile search"
+      : "Keyword search";
+  const started = performance.now();
   try {
     // Reparse older shortlists from their original labels on refinement.
     // Saved history stays unchanged, even if it used an earlier parser.
@@ -336,6 +342,8 @@ export async function discover(
       keyword,
       allJobs,
       shortlistSize: allJobs.length,
+      jobAction,
+      jobDuration: Math.round(performance.now() - started),
       workMode: mode,
       workModes: modes,
       cities,
@@ -349,6 +357,8 @@ export async function discover(
         "I couldn’t reach or verify Alumnx Jobs. You can retry the search or keep asking about programs.",
       missing: true,
       retry: true,
+      jobAction,
+      jobDuration: Math.round(performance.now() - started),
       profile: candidate,
     };
   }

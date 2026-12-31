@@ -91,6 +91,7 @@ export async function requestGemini(
     attempt.nano = 0;
     return;
   }
+  const started = performance.now();
   try {
     const { GoogleGenAI } = await import("@google/genai");
     const ai = new GoogleGenAI({
@@ -104,5 +105,7 @@ export async function requestGemini(
       limiter.pause(Date.now());
     // Never include upstream error bodies, credentials or prompts in a chat or log.
     return;
+  } finally {
+    attempt.duration = Math.round(performance.now() - started);
   }
 }

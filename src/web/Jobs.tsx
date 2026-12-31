@@ -12,6 +12,8 @@ import {
   PencilLine,
   Building2,
   MessageCircle,
+  ThumbsUp,
+  ThumbsDown,
 } from "lucide-react";
 import { studyPlan } from "../domain/curriculum.mts";
 import { display, matchInfo } from "../domain/match.mts";
@@ -26,8 +28,10 @@ export function JobCard({
   toggle,
   learn,
   ask,
+  vote,
 }: {
   item: Result;
+  vote?: (value: boolean | null) => void;
   learn?: (s: string) => void;
   ask?: () => void;
 } & SavedProps) {
@@ -155,6 +159,26 @@ export function JobCard({
           Ask about this job
         </button>
       )}
+      {vote && (
+        <div className="jobVote" role="group" aria-label={"Rate " + job.title}>
+          Helpful listing?
+          {[true, false].map((value) => {
+            const Icon = value ? ThumbsUp : ThumbsDown;
+            const active = item.helpful === value;
+            return (
+              <button
+                key={String(value)}
+                aria-label={value ? "Helpful listing" : "Unhelpful listing"}
+                aria-pressed={active}
+                onClick={() => vote(active ? null : value)}
+              >
+                <Icon />
+                {value ? "Yes" : "No"}
+              </button>
+            );
+          })}
+        </div>
+      )}
     </article>
   );
 }
@@ -162,12 +186,14 @@ export function JobCard({
 export function JobCards({
   ref,
   ask,
+  vote,
   turn,
   edit,
   learn,
   ...saved
 }: {
   ref?: Ref<Shortlist>;
+  vote: (index: number, value: boolean | null) => void;
   ask?: (position: number) => void;
   turn: Turn;
   edit: (c: Candidate) => void;
@@ -293,6 +319,7 @@ export function JobCards({
           item={item}
           learn={learn}
           ask={ask ? () => ask(i + 1) : undefined}
+          vote={(value) => vote(jobs.indexOf(item), value)}
           {...saved}
         />
       ))}

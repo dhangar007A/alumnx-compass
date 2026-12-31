@@ -1,6 +1,14 @@
 import { useState } from "react";
-import { diagnostics, unansweredReason } from "../domain/report.mts";
-import { medianDuration } from "../domain/usage.mts";
+import {
+  diagnostics,
+  unansweredReason,
+  outcome,
+  scopeReports,
+  firstResult,
+  performanceReport,
+  type Report,
+} from "../domain/report.mts";
+import { Quality, Traces } from "./Insights";
 import {
   Activity,
   MessagesSquare,
@@ -8,13 +16,12 @@ import {
   BarChart3,
   Coins,
   LockKeyhole,
-  Timer,
-  ChevronRight,
+  ListFilter,
   Zap,
 } from "lucide-react";
-import type { Meter, Stats, Rating } from "../shared.mts";
+import type { Meter, Rating } from "../shared.mts";
 
-export type Report = { id: string; title?: string; turns: Stats[] };
+export type { Report };
 export const ratings: Rating[] = ["Happy", "Neutral", "Not happy"];
 export function totals(meters: Meter[]) {
   const sum = (key: "input" | "output" | "thinking" | "nano") =>
@@ -51,16 +58,32 @@ function exportReport(rows: Report[]) {
       "unanswered_reason",
       "knowledge_status",
       "sentiment_status",
+      "route",
+      "outcome",
+      "citation_count",
+      "retrieved_sections",
+      "first_cited_rank",
+      "retrieval_ms",
+      "job_pool",
+      "filtered",
+      "listings",
+      "job_ms",
+      "helpful_votes",
+      "unhelpful_votes",
+      "first_result_ms",
+      "attempts_stage_model_ms_input_output_thinking_usd",
     ],
   ];
-  for (const [index, row] of rows.entries())
+  for (const [index, row] of rows.entries()) {
+    const first = firstResult(row.turns);
     for (const t of row.turns) {
       const usage = totals(t.meter ?? []);
+      const trace = t.trace;
       table.push([
         String(index + 1),
         t.created,
         t.topic,
-        t.missing ? "yes" : "no",
+        outcome(t) === "Unanswered" ? "yes" : "no",
         t.rating || "",
         t.rating ? "" : t.estimate || "",
         String(t.duration ?? ""),
@@ -76,8 +99,35 @@ function exportReport(rows: Report[]) {
             .map((m) => m.failure ?? "ok")
             .join(" | "),
         ),
+        trace?.route ?? "",
+        outcome(t),
+        String(trace?.citations ?? ""),
+        String(trace?.lookup?.candidates ?? ""),
+        String(trace?.lookup?.citedRank ?? ""),
+        String(trace?.lookup?.duration ?? ""),
+        String(trace?.pool ?? ""),
+        trace?.filtered ? "yes" : "no",
+        String(trace?.listings ?? ""),
+        String(trace?.jobDuration ?? ""),
+        String(trace?.positive ?? 0),
+        String(trace?.negative ?? 0),
+        first?.id === t.id ? String(first.ms) : "",
+        (t.meter ?? [])
+          .map((m) =>
+            [
+              m.stage,
+              m.model,
+              m.duration ?? "",
+              m.input,
+              m.output,
+              m.thinking,
+              totals([m]).usd || "unknown",
+            ].join(" / "),
+          )
+          .join(" | "),
       ]);
     }
+  }
   const data = table
     .map((r) => r.map((v) => '"' + v.replaceAll('"', '""') + '"').join(","))
     .join("\r\n");
@@ -130,37 +180,33 @@ export default function Analytics({
   rows,
   staff,
   showStaff,
+  revisit,
   login,
 }: {
   rows: Report[];
   staff: boolean;
   showStaff: boolean;
+  revisit?: (threadId: string, turnId: string) => void;
   login: (token: string) => Promise<void>;
 }) {
   const [id, pick] = useState(""),
     [days, period] = useState(0),
     [err, setErr] = useState("");
-  const start = new Date();
-  start.setHours(0, 0, 0, 0);
-  start.setDate(start.getDate() - days + 1);
-  const scoped = rows
-    .filter((r) => !id || r.id === id)
-    .map((r) => ({
-      ...r,
-      turns: r.turns.filter((t) => !days || new Date(t.created) >= start),
-    }))
-    .filter((r) => r.turns.length);
+  const [traces, showTraces] = useState(false);
+  const scoped = scopeReports(rows, id, days);
+  const summary = performanceReport(scoped);
   const turns = scoped.flatMap((r) => r.turns);
   const meters = turns.flatMap((t) => t.meter || []),
     usage = totals(meters);
-  const med = medianDuration(turns);
+
   const { reasons, stages } = diagnostics(turns);
-  const groups = Array.from(new Set(turns.map((t) => t.topic)), (k) => ({
+  const questions = turns.filter((t) => outcome(t) !== "Greeting");
+  const groups = Array.from(new Set(questions.map((t) => t.topic)), (k) => ({
     k,
-    n: turns.filter((t) => t.topic === k).length,
+    n: questions.filter((t) => t.topic === k).length,
   })).sort((a, b) => b.n - a.n);
-  const feedback = turns.flatMap((t) => (t.rating ? [t.rating] : [])),
-    inferred = turns.flatMap((t) =>
+  const feedback = questions.flatMap((t) => (t.rating ? [t.rating] : [])),
+    inferred = questions.flatMap((t) =>
       !t.rating && t.estimate ? [t.estimate] : [],
     );
   const metrics = [
@@ -168,13 +214,17 @@ export default function Analytics({
       label: "Conversations",
       value: scoped.length,
       icon: MessagesSquare,
-      sub: turns.length === 1 ? "1 question" : turns.length + " questions",
+      sub:
+        summary.questions === 1 ? "1 request" : summary.questions + " requests",
     },
     {
       label: "Unanswered",
-      value: turns.filter((t) => t.missing).length,
+      value: summary.unanswered,
       icon: BarChart3,
-      sub: "Includes empty searches",
+      sub:
+        summary.knowledge === 1
+          ? "Of 1 knowledge question"
+          : "Of " + summary.knowledge + " knowledge questions",
     },
     {
       label: "Tokens",
@@ -233,153 +283,133 @@ export default function Analytics({
           Export CSV
         </button>
       </div>
-      <div className="metrics">
-        {metrics.map(({ label, value, icon: Icon, sub }, i) => (
-          <div key={label} className="panel">
-            <span>
-              <Icon />
-              {label}
-            </span>
-            <b className={i === 3 ? "currency" : ""}>{value}</b>
-            <small>{sub}</small>
-          </div>
-        ))}
+      <div className="reportTabs" role="group" aria-label="Analytics view">
+        <button aria-pressed={!traces} onClick={() => showTraces(false)}>
+          <BarChart3 />
+          Overview
+        </button>
+        <button aria-pressed={traces} onClick={() => showTraces(true)}>
+          <ListFilter />
+          Reply traces <span>{turns.length}</span>
+        </button>
       </div>
-      <div className="reports">
-        <section className="panel">
-          <h3>Question topics</h3>
-          {groups.length ? (
-            groups.map(({ k, n }) => (
-              <div className="bar" key={k}>
-                <span>{k}</span>
-                <div>
-                  <div style={{ width: (n * 100) / turns.length + "%" }} />
-                </div>
-                {n}
-              </div>
-            ))
-          ) : (
-            <p>Ask a question to see topic trends here.</p>
-          )}
-        </section>
-        <section className="panel">
-          <h3>
-            Activity <small>Last {days === 1 ? "day" : "7 days"}</small>
-          </h3>
-          <div className="week">
-            {days7.slice(days === 1 ? 6 : 0).map((d) => (
-              <div key={d.label}>
-                <b>{d.count}</b>
-                <i
-                  style={{
-                    height:
-                      Math.max(
-                        2,
-                        (d.count * 65) /
-                          Math.max(...days7.map((r) => r.count), 1),
-                      ) + "px",
-                  }}
-                />
-                <small>{d.label}</small>
+      {traces ? (
+        <Traces rows={scoped} totals={totals} revisit={revisit} />
+      ) : (
+        <>
+          <div className="metrics">
+            {metrics.map(({ label, value, icon: Icon, sub }, i) => (
+              <div key={label} className="panel">
+                <span>
+                  <Icon />
+                  {label}
+                </span>
+                <b className={i === 3 ? "currency" : ""}>{value}</b>
+                <small>{sub}</small>
               </div>
             ))}
           </div>
-        </section>
-        {(reasons.length > 0 || stages.length > 0) && (
-          <>
-            <section className="panel diagnostics">
-              <h3>Unanswered by reason</h3>
-              {reasons.length ? (
-                reasons.map(([label, n]) => (
-                  <div key={label}>
-                    <span>{label}</span>
-                    <strong>{n}</strong>
+          <Quality summary={summary} turns={turns} />
+          <div className="reports">
+            <section className="panel">
+              <h3>Question topics</h3>
+              {groups.length ? (
+                groups.map(({ k, n }) => (
+                  <div className="bar" key={k}>
+                    <span>{k}</span>
+                    <div>
+                      <div
+                        style={{ width: (n * 100) / questions.length + "%" }}
+                      />
+                    </div>
+                    {n}
                   </div>
                 ))
               ) : (
-                <p>All questions received a reply.</p>
+                <p>Ask a question to see topic trends here.</p>
               )}
             </section>
-            <section className="panel diagnostics">
-              <h3>Gemini checks</h3>
-              {stages.length ? (
-                stages.map(([label, s]) => (
-                  <div key={label}>
-                    <span>
-                      {label}
-                      <small>{s.tokens.toLocaleString()} tokens</small>
-                    </span>
-                    <strong>
-                      {s.flagged} of {s.attempts} flagged
-                    </strong>
+            <section className="panel">
+              <h3>
+                Activity <small>Last {days === 1 ? "day" : "7 days"}</small>
+              </h3>
+              <div className="week">
+                {days7.slice(days === 1 ? 6 : 0).map((d) => (
+                  <div key={d.label}>
+                    <b>{d.count}</b>
+                    <i
+                      style={{
+                        height:
+                          Math.max(
+                            2,
+                            (d.count * 65) /
+                              Math.max(...days7.map((r) => r.count), 1),
+                          ) + "px",
+                      }}
+                    />
+                    <small>{d.label}</small>
                   </div>
-                ))
-              ) : (
-                <p>No Gemini checks in this selection.</p>
-              )}
-              {stages.length > 0 && (
-                <small>
-                  Flags include rejected answers, limits and service errors.
-                </small>
-              )}
+                ))}
+              </div>
             </section>
-          </>
-        )}
-        <Distribution items={feedback} title="Human feedback" />
-        <Distribution items={inferred} title="AI sentiment · unrated replies" />
-      </div>
-      <div className="caption">
-        <span>
-          <Activity />
-          {turns.length - inferred.length - feedback.length} without a rating or
-          estimate
-        </span>
-        <span>
-          <Timer />
-          Median reply time{" "}
-          {med === undefined
-            ? "unavailable"
-            : med < 1000
-              ? med + " ms"
-              : (med / 1000).toFixed(1) + " s"}
-        </span>
-      </div>
-      {!!turns.length && (
-        <section className="panel track">
-          <h3>Conversation details</h3>
-          {scoped.map((row) => (
-            <details key={row.id}>
-              <summary>
-                <ChevronRight />
-                {row.title ||
-                  "Conversation " +
-                    (rows.findIndex((r) => r.id === row.id) + 1)}{" "}
-                <small>
-                  {row.turns.length === 1
-                    ? "1 query"
-                    : row.turns.length + " queries"}
-                </small>
-              </summary>
-              {row.turns.map((t) => (
-                <div className="detail" key={t.id}>
-                  <b>
-                    {t.topic}
-                    {t.missing && <small>{unansweredReason(t)}</small>}
-                  </b>
-                  <span>
-                    {t.rating
-                      ? "Human · " + t.rating
-                      : t.estimate
-                        ? "AI · " + t.estimate
-                        : "Unrated"}
-                  </span>
-                  <span>{totals(t.meter ?? []).tokens} tokens</span>
-                  <span>{totals(t.meter ?? []).cost}</span>
-                </div>
-              ))}
-            </details>
-          ))}
-        </section>
+            {(reasons.length > 0 || stages.length > 0) && (
+              <>
+                <section className="panel diagnostics">
+                  <h3>Missing results by reason</h3>
+                  {reasons.length ? (
+                    reasons.map(([label, n]) => (
+                      <div key={label}>
+                        <span>{label}</span>
+                        <strong>{n}</strong>
+                      </div>
+                    ))
+                  ) : (
+                    <p>All questions received a reply.</p>
+                  )}
+                </section>
+                <section className="panel diagnostics">
+                  <h3>Gemini checks</h3>
+                  {stages.length ? (
+                    stages.map(([label, s]) => (
+                      <div key={label}>
+                        <span>
+                          {label}
+                          <small>{s.tokens.toLocaleString()} tokens</small>
+                        </span>
+                        <strong>
+                          {s.flagged} of {s.attempts} flagged
+                        </strong>
+                      </div>
+                    ))
+                  ) : (
+                    <p>No Gemini checks in this selection.</p>
+                  )}
+                  {stages.length > 0 && (
+                    <small>
+                      Flags include rejected answers, limits and service errors.
+                    </small>
+                  )}
+                </section>
+              </>
+            )}
+            <Distribution items={feedback} title="Human feedback" />
+            <Distribution
+              items={inferred}
+              title="AI sentiment · unrated replies"
+            />
+          </div>
+          <div className="caption">
+            <span>
+              <Activity />
+              {questions.length - inferred.length - feedback.length} without a
+              rating or estimate
+            </span>
+            <span>
+              {summary.greetings} greetings or thanks · {summary.clarifications}{" "}
+              clarifications
+            </span>
+          </div>
+        </>
       )}
       {showStaff && !staff && (
         <details className="staff">

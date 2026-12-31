@@ -4,7 +4,13 @@ import type { Thread } from "../src/shared.mts";
 import { roleFor } from "../src/domain/roles.mts";
 import { matchInfo } from "../src/domain/match.mts";
 import { verifiesAnswer } from "../src/domain/evidence.mts";
-import { diagnostics } from "../src/domain/report.mts";
+import {
+  diagnostics,
+  performanceReport,
+  summarize,
+  scopeReports,
+  outcome,
+} from "../src/domain/report.mts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { rank, type Listing, type Profile } from "../src/domain/ranking.mts";
@@ -384,6 +390,115 @@ test("missing or inconsistent usage and unknown tariffs stay unknown", () => {
     assert.equal(estimateNanoUSD(rates.model, u, rates), null);
   }
   assert.equal(estimateNanoUSD("unpriced", usage, rates), null);
+});
+test("measure coverage separately from greetings, empty filters and job outages", () => {
+  const base = {
+    id: "a",
+    question: "Never export me",
+    answer: "Private",
+    created: "2026-12-31T05:00:00Z",
+    topic: "Other",
+    duration: 110,
+  };
+  const turns = [
+    summarize({ ...base, question: "Thanks", sources: [] }),
+    summarize({
+      ...base,
+      id: "b",
+      missing: true,
+      lookup: { candidates: 0, duration: 1 },
+      rating: "Not happy",
+      estimate: "Happy",
+    }),
+    summarize({
+      ...base,
+      id: "c",
+      topic: "Jobs",
+      jobAction: "Filter",
+      jobs: [],
+      shortlistSize: 4,
+      missing: true,
+      workMode: "remote",
+    }),
+  ];
+  const row = { id: "chat", turns };
+  assert.deepEqual(turns.map(outcome), [
+    "Greeting",
+    "Unanswered",
+    "Empty filter",
+  ]);
+  assert.equal(turns[1].estimate, undefined);
+  const s = performanceReport([row]);
+  assert.deepEqual(
+    [
+      s.questions,
+      s.knowledge,
+      s.unanswered,
+      s.emptyFilters,
+      s.filters,
+      s.searches,
+      s.rated,
+    ],
+    [2, 1, 1, 1, 1, 0, 1],
+  );
+  assert.equal(s.first, undefined);
+  turns.push(
+    summarize({
+      ...base,
+      id: "d",
+      topic: "Jobs",
+      jobAction: "Profile search",
+      missing: true,
+      retry: true,
+    }),
+    summarize({
+      ...base,
+      id: "e",
+      topic: "Jobs",
+      jobAction: "Keyword search",
+      missing: true,
+      shortlistSize: 0,
+      jobs: [],
+    }),
+    summarize({
+      ...base,
+      id: "f",
+      topic: "Programs",
+      created: "2026-12-31T05:00:03.000Z",
+      lookup: { candidates: 3, duration: 1, citedRank: 2 },
+      sources: [{ heading: "Private", id: "secret", page: 1 }],
+    }),
+  );
+  const full = performanceReport([row]);
+  assert.deepEqual(
+    [full.lookups, full.hits, full.used, full.cited, full.knowledge],
+    [2, 1, 1, 1, 2],
+  );
+  assert.deepEqual(
+    [full.failed, full.searches, full.empty, full.completed, full.first],
+    [1, 2, 1, 1, 3110],
+  );
+  assert.doesNotMatch(JSON.stringify(row), /private|never export|secret/i);
+});
+test("scope and nearest-rank p95 respect local midnight and missing timings", () => {
+  const now = new Date(2026, 11, 31, 12);
+  const start = new Date(2026, 11, 31).getTime();
+  const turns = Array.from({ length: 21 }, (_, i) => ({
+    id: String(i),
+    created: new Date(start + i - 1).toISOString(),
+    topic: "Other",
+    duration: i || undefined,
+  }));
+  const rows = [
+    { id: "first", turns },
+    { id: "other", turns },
+  ];
+  const selection = scopeReports(rows, "first", 1, now);
+  assert.equal(selection.length, 1);
+  assert.equal(selection[0].turns.length, 20);
+  assert.equal(performanceReport(selection).p95, 19);
+  assert.equal(performanceReport([]).p95, undefined);
+  assert.equal(performanceReport(scopeReports(rows, "", 7, now)).timed, 40);
 });
 test("diagnostics separate empty results and outages from unsupported answers", () => {
   const miss = { id: "test", created: "", topic: "Jobs", missing: true };

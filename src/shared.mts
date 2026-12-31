@@ -6,6 +6,7 @@ export type Job = Listing & {
   experienceText?: string;
 };
 export type Result = {
+  helpful?: boolean;
   job: Job;
   matched: string[];
   unverified: string[];
@@ -20,6 +21,7 @@ export type Result = {
 };
 export type Rating = "Happy" | "Neutral" | "Not happy";
 export type Meter = {
+  duration?: number;
   failure?:
     | "access"
     | "budget"
@@ -35,7 +37,17 @@ export type Meter = {
   thinking: number;
   nano: number | null;
 };
+export type Lookup = {
+  candidates: number;
+  duration: number;
+  citedRank?: number;
+};
+export type JobAction =
+  "Keyword search" | "Profile search" | "Filter" | "Listing";
 export type Reply = {
+  lookup?: Lookup;
+  jobAction?: JobAction;
+  jobDuration?: number;
   localOnly?: boolean;
   answer: string;
   topic: string;
@@ -79,6 +91,24 @@ export type Thread = {
   turns: Turn[];
 };
 export type Stats = {
+  trace?: {
+    route:
+      | JobAction
+      | "Greeting"
+      | "Clarification"
+      | "Direct"
+      | "Retrieval"
+      | "Search"
+      | "Knowledge";
+    citations: number;
+    lookup?: Lookup;
+    jobDuration?: number;
+    listings?: number;
+    filtered?: boolean;
+    pool?: number;
+    positive: number;
+    negative: number;
+  };
   retry?: boolean;
   duration?: number;
   id: string;

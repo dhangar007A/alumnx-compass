@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createApp } from "../src/server/app.mts";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import {
   parseJobs,
   searchTerms,
@@ -226,6 +227,8 @@ test("Gemini SDK contract with simulated provider responses, valid evidence and 
     const result = await respond(q, []);
     assert.equal(result.answer, supportedVisionReply().answer);
     assert.equal(result.meter?.[0].nano, 600000);
+    assert.ok((result.lookup?.citedRank ?? 0) > 0);
+    assert.ok(result.meter[0].duration! >= 0);
     const prev: Turn = {
       ...result,
       id: "a",
@@ -236,6 +239,7 @@ test("Gemini SDK contract with simulated provider responses, valid evidence and 
     await assess(prev, "This was unhelpful.");
     assert.equal(prev.estimate, "Not happy");
     assert.equal(prev.meter?.[1].stage, "Sentiment");
+    assert.ok(prev.meter[1].duration! >= 0);
     response = {
       answer: "It costs 500 dollars",
       evidence: [{ id: "industry", quote: "capacitor" }],
@@ -437,6 +441,66 @@ test("local agent abstains on missing info and distinguishes a missing integrati
     (await respond("Does Alumnx guarantee placement?", [])).answer,
     /does not guarantee/,
   );
+});
+test("card votes are owner-scoped, reversible and redacted in staff traces", async (t) => {
+  const saved = process.env.STAFF_TOKEN;
+  process.env.STAFF_TOKEN = crypto.randomUUID();
+  process.env.ALUMNX_MCP_URL = "https://api.alumnx.com/mcp/fixture";
+  const app = await createApp(true);
+  try {
+    t.mock.method(Client.prototype, "connect", async () => {});
+    t.mock.method(Client.prototype, "callTool", async () => ({
+      content: [
+        {
+          type: "text",
+          text: "1. **Private title** at TestLab\nLocation: Pune | Skills: Python\nApply: https://example.org/hidden",
+        },
+      ],
+    }));
+    const headers = { cookie: "compass=" + crypto.randomUUID() };
+    const ref = { id: crypto.randomUUID(), threadId: crypto.randomUUID() };
+    const reply = await app.inject({
+      method: "POST",
+      url: "/api/turns",
+      headers,
+      payload: { ...ref, question: "Find Python jobs", allowModel: false },
+    });
+    assert.equal(reply.json().turns[0].jobs.length, 1);
+    const vote = (helpful: boolean | null, index = 0, owner = headers) =>
+      app.inject({
+        method: "PUT",
+        url: "/api/feedback",
+        headers: owner,
+        payload: { ...ref, helpful, index },
+      });
+    assert.equal(
+      (await vote(true, 0, { cookie: "compass=" + crypto.randomUUID() }))
+        .statusCode,
+      404,
+    );
+    assert.equal((await vote(true, 1)).statusCode, 404);
+    assert.equal((await vote(true)).json().turns[0].jobs[0].helpful, true);
+    await vote(false);
+    const stats = await app.inject({
+      url: "/api/staff",
+      headers: { authorization: "Bearer " + process.env.STAFF_TOKEN },
+    });
+    const turn = stats.json()[0].turns[0];
+    assert.deepEqual(
+      [turn.trace.route, turn.trace.positive, turn.trace.negative, turn.rating],
+      ["Keyword search", 0, 1, undefined],
+    );
+    assert.doesNotMatch(
+      stats.body,
+      /Python|example\.org|TestLab|Private title|Pune|question|profile|jobs":/i,
+    );
+    assert.equal((await vote(null)).json().turns[0].jobs[0].helpful, undefined);
+  } finally {
+    delete process.env.ALUMNX_MCP_URL;
+    if (saved === undefined) delete process.env.STAFF_TOKEN;
+    else process.env.STAFF_TOKEN = saved;
+    await app.close();
+  }
 });
 test("server handles session isolation, retry, late rating, aggregate staff view and deletion", async () => {
   process.env.STAFF_TOKEN = crypto.randomUUID();

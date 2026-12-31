@@ -99,15 +99,26 @@ Both Compass versions retained all 30 eligible rows with zero filter violations.
 
 ## Runtime measurements
 
-Use **Analytics** in the app to filter by date and conversation. The server stores metrics with saved turns in PostgreSQL or PGlite.
+Open **Analytics** and choose a conversation and time period. Day boundaries use the browser’s local time. The overview and export use the same selection. The activity chart shows at most the last seven days. The server stores observations with turns in PostgreSQL or PGlite.
 
-| Signal | Interpretation |
+| Signal | Definition |
 |---|---|
-| Topic, activity and unanswered counts | Topics reflect the agent's routing. Unanswered counts include empty searches. |
-| Median reply time | Server time spent generating a response and assessing any preceding turn. It excludes browser rendering, network transit to the browser and the final database write. |
-| Human feedback | The user's selected rating for a reply. |
-| AI sentiment | An optional estimate from an unrated reply's follow-up. Unclear reactions stay unknown. Explicit feedback takes precedence. |
-| Model usage | Input, output and thinking tokens, grouped by model stage. A sentiment call is assigned to the answer it evaluates. |
-| Cost | Estimate using configured model rates. Incomplete usage is labelled partial. Local rules and retrieval consume no model tokens. |
+| Requests and activity | Activity counts all saved turns. Requests exclude greetings and thanks. Clarifications remain requests and appear in a separate count. |
+| Knowledge coverage | Cited answers divided by cited answers plus unanswered knowledge questions. Clarifications, greetings and job interactions are outside this denominator. A citation alone does not prove factual correctness. |
+| BM25 | Both rates use recorded retrieval attempts. One counts attempts returning at least one candidate. The other counts attempts that led to a citation from that set. Rank 1 is the highest-ranked candidate. Direct answers bypass BM25. Use labelled offline examples to measure retrieval accuracy. |
+| Empty searches | Searches returning no listings before filters divided by completed keyword and profile searches. |
+| Empty filters | Filtered results with zero remaining listings divided by filtered turns with a nonempty initial pool. This includes filters sent in chat. Browser-only card filters create no turn. |
+| Search failures | Failed keyword and profile searches divided by attempts, including failures. This includes unavailable configuration and unrecognized portal responses. |
+| Reply ratings | Explicit ratings divided by requests. The positive share counts Happy among those ratings. Inferred sentiment applies only to unrated replies. |
+| Helpful listings | Helpful votes divided by card votes. A vote belongs to one listing in one reply. Changing or clearing it updates the original reply. |
+| Median and p95 | Server processing durations for timed replies, including concurrent assessment of a previous reply. The 95th percentile uses nearest rank. Browser rendering, browser transit and the final database write are excluded. |
+| First result | Median elapsed time from the first request in the selected window to the first cited knowledge answer or nonempty job list per chat. Includes time between messages. The dashboard shows how many chats contributed a measured result. This measures delivery, not satisfaction. |
+| Usage and cost | Each model attempt contributes input, response and thinking tokens. A sentiment attempt is attributed to the reply it assessed even after a human rating arrives. Missing usage can make estimates partial or unknown. |
 
-Unanswered reasons distinguish missing evidence, unsuccessful AI checks, empty listings and portal failures. Stage flags include unsupported model output and blocked requests, so the flag count alone cannot measure uptime. The CSV includes the reason and separate knowledge and sentiment statuses. It omits question text and profile details. Staff access requires a server token. This is application-level monitoring. It does not include distributed traces, alerting or infrastructure monitoring.
+An asterisk marks a rate with fewer than 10 observations or a p95 with fewer than 20 timings. These are display conventions. Missing denominators show no data. Older saved replies retain their original usage. Historical searches without a recorded operation are excluded from portal attempt rates. Historical turns without a retrieval record are excluded from BM25 rates.
+
+**Reply traces** shows recorded outcomes, citation counts, stage timings and per-attempt usage. **Needs review** highlights missing results, model flags and negative human feedback. A rejected answer and a service error are both flags. Inspect the individual reason before drawing conclusions about availability. Later sentiment failures do not change the original answer outcome.
+
+The CSV includes every turn under the selected conversation and dates, even while the review list is narrowed. The unanswered column identifies knowledge misses. The outcome column separates job and knowledge outcomes. Only the first qualifying result in each chat carries a first-result duration. The file omits chat titles, raw messages, profile details, source text, job links and internal IDs. Staff access requires a server token. This is application-level monitoring with no external tracing or alerting service.
+
+The offline regression suite covers local midnight, timing samples, owner-scoped votes, simulated model attempts, staff redaction and a browser download compared with the dashboard. The browser fixture includes a thank-you, an unknown policy, an empty filter and a successful search. It should produce three requests, one unanswered knowledge question and one empty filter.

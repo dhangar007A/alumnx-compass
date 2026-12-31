@@ -55,6 +55,8 @@ import { SavedJobs } from "./SavedJobs";
 import "./style.css";
 import "./panels.css";
 import "./comparison.css";
+import "./analytics.css";
+import { summarize } from "../domain/report.mts";
 
 type Data = {
   threads: Thread[];
@@ -269,6 +271,14 @@ function App() {
       newest.scrollIntoView({ block: "start" });
     } else bottom.current?.scrollIntoView({ block: "end" });
   }, [active, turns.length, pending]);
+  const [destination, setDestination] = useState("");
+  useEffect(() => {
+    if (!destination || modal) return;
+    const reply = document.getElementById("reply-" + destination);
+    reply?.focus({ preventScroll: true });
+    reply?.scrollIntoView({ block: "center" });
+    setDestination("");
+  }, [destination, modal]);
   useEffect(() => {
     if (input.current) {
       input.current.style.height = "auto";
@@ -377,10 +387,17 @@ function App() {
       input.current?.focus();
     }
   }
-  async function rate(id: string, rating: Rating) {
+  async function rate(
+    id: string,
+    feedback: { rating: Rating } | { index: number; helpful: boolean | null },
+  ) {
     try {
       save(
-        await api<Thread>("feedback", "PUT", { threadId: active, id, rating }),
+        await api<Thread>("feedback", "PUT", {
+          threadId: active,
+          id,
+          ...feedback,
+        }),
       );
     } catch (e) {
       setError((e as Error).message);
@@ -590,7 +607,7 @@ function App() {
                       {time(t.created)} <CheckCheck />
                     </time>
                   </div>
-                  <div className="reply">
+                  <div className="reply" id={"reply-" + t.id} tabIndex={-1}>
                     <img src="/compass.svg" alt="Compass" />
                     <div className="bubble">
                       <div className="answer">{t.answer}</div>
@@ -629,6 +646,9 @@ function App() {
                       )}
                       {!!t.jobs?.length && (
                         <JobCards
+                          vote={(index, helpful) =>
+                            rate(t.id, { index, helpful })
+                          }
                           ref={t === latestJobs ? shortlist : undefined}
                           ask={
                             t === latestJobs && turns.at(-1)?.topic === "Jobs"
@@ -684,7 +704,7 @@ function App() {
                         title={ratings[i]}
                         aria-label={ratings[i]}
                         aria-pressed={t.rating === ratings[i]}
-                        onClick={() => rate(t.id, ratings[i])}
+                        onClick={() => rate(t.id, { rating: ratings[i] })}
                       >
                         <Icon />
                       </button>
@@ -863,7 +883,23 @@ function App() {
           )}
           {modal === "analytics" && (
             <Analytics
-              rows={staff || data.threads}
+              revisit={
+                busy || staff
+                  ? undefined
+                  : (threadId, turnId) => {
+                      if (threadId !== active) choose(threadId);
+                      else setModal("");
+                      setDestination(turnId);
+                    }
+              }
+              rows={
+                staff ||
+                data.threads.map(({ id, title, turns }) => ({
+                  id,
+                  title,
+                  turns: turns.map(summarize),
+                }))
+              }
               staff={!!staff}
               showStaff={data.staff}
               login={async (token) =>
