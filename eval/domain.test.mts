@@ -1,4 +1,6 @@
 import { extractProfile } from "../src/domain/profile.mts";
+import { compareJobs, reviewedProfiles } from "../src/domain/comparison.mts";
+import type { Thread } from "../src/shared.mts";
 import { roleFor } from "../src/domain/roles.mts";
 import { matchInfo } from "../src/domain/match.mts";
 import { verifiesAnswer } from "../src/domain/evidence.mts";
@@ -277,6 +279,74 @@ test("a corrected profile changes the explanation and ranking", () => {
   const [row] = rank({ ...p, skills: ["MCP"] }, [b, a]);
   assert.equal(row.job, a);
   assert.deepEqual(row.matched, ["mcp"]);
+});
+test("two original postings are rescored against one profile in selection order", () => {
+  const left = {
+    ...a,
+    requiredSkills: ["NodeJS", "RAG", "Redis"],
+    experienceText: "18 months",
+    minYears: 18,
+  };
+  const right = {
+    ...b,
+    requiredSkills: ["ReactJS", "TypeScript", "MCP"],
+    title: "UI Developer",
+  };
+  const before = structuredClone([left, right]);
+  const result = compareJobs(p, [left, right])!;
+  assert.equal(result.preferred, left.url);
+  assert.equal(result.rows[0].experience, "meets");
+  assert.equal(result.rows[1].role, false);
+  assert.deepEqual(
+    result.lessons.map((l) => l.week),
+    [4, 6],
+  );
+  assert.match(result.lessons[0].text, /RAG chatbot/);
+  assert.ok(!result.lessons.some((l) => l.gaps.includes("redis")));
+  const edited = compareJobs(
+    { targetRole: "Frontend", skills: ["React", "TS"], years: 1 },
+    [left, right],
+  )!;
+  assert.equal(edited.preferred, right.url);
+  assert.deepEqual(
+    edited.rows.map((row) => row.job.url),
+    [left.url, right.url],
+  );
+  assert.deepEqual([left, right], before);
+});
+test("comparison preserves uncertainty and refuses duplicate or unsafe links", () => {
+  const copy = { ...a, url: "https://example.org/equal" };
+  assert.equal(compareJobs(p, [a, copy])?.preferred, undefined);
+  assert.equal(compareJobs(p, [a, d])?.preferred, undefined);
+  assert.equal(
+    compareJobs(p, [a, { ...copy, url: a.url + "#alias" }]),
+    undefined,
+  );
+  assert.equal(
+    compareJobs(p, [a, { ...copy, url: "http://example.org/x" }]),
+    undefined,
+  );
+  assert.equal(compareJobs(p, [a]), undefined);
+  const missing = compareJobs({ skills: ["Ruby"] }, [a, b])!;
+  assert.equal(missing.preferred, undefined);
+  assert.ok(missing.rows.every((row) => row.experience === "unknown"));
+});
+test("profile picker keeps only deduplicated matching fields", () => {
+  const turns = [p, { ...p, skills: [...p.skills].reverse() }].map(
+    (profile, i) => ({
+      id: String(i),
+      created: "2026-12-0" + (i + 1),
+      topic: "Jobs",
+      question: "private question",
+      answer: "",
+      profile: { ...profile, education: "private education" },
+    }),
+  );
+  const thread: Thread = { id: "1", updated: "", title: "chat", turns };
+  assert.deepEqual(reviewedProfiles([thread]), [
+    { ...p, skills: [...p.skills].reverse() },
+  ]);
+  assert.deepEqual(reviewedProfiles([]), []);
 });
 const rates = {
   model: "gemini-3.1-flash-lite",

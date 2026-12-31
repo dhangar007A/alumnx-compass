@@ -188,13 +188,19 @@ export async function createApp(test = false) {
     "/api/turns",
     { config: { rateLimit: { max: 25, timeWindow: 60000 } } },
     async (req, res) => {
-      const { threadId, id, question, candidate, allowModel } = z
+      const { threadId, id, question, candidate, allowModel, jobView } = z
         .object({
           threadId: uuid,
           id: uuid,
           question: z.string().trim().min(1).max(1500),
           allowModel: z.boolean().default(true),
           candidate: profile.optional(),
+          jobView: z
+            .object({
+              turnId: uuid,
+              visible: z.array(z.number().int().nonnegative()).max(15),
+            })
+            .optional(),
         })
         .parse(req.body);
       return locked(threadId, async () => {
@@ -209,12 +215,14 @@ export async function createApp(test = false) {
           return res.code(400).send({ error: "Start a new chat to continue." });
         const started = performance.now();
         const [result] = await Promise.all([
-          respond(question, turns, candidate, allowModel),
-          !allowModel || candidate ? undefined : assess(turns.at(-1), question),
+          respond(question, turns, candidate, allowModel && !jobView, jobView),
+          !allowModel || candidate || jobView
+            ? undefined
+            : assess(turns.at(-1), question),
         ]);
         turns.push({
           ...result,
-          localOnly: !allowModel || undefined,
+          localOnly: !allowModel || !!jobView || undefined,
           duration: Math.round(performance.now() - started),
           id,
           question,

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useRef, useImperativeHandle, type Ref } from "react";
 import {
   ArrowUpRight,
   Bookmark,
@@ -11,56 +11,30 @@ import {
   GraduationCap,
   PencilLine,
   Building2,
+  MessageCircle,
 } from "lucide-react";
-import { matchInfo } from "../domain/match.mts";
+import { studyPlan } from "../domain/curriculum.mts";
+import { display, matchInfo } from "../domain/match.mts";
 import { inCity } from "../domain/locations.mts";
-import type { Result, Turn, Candidate } from "../shared.mts";
+import type { Result, Turn, Candidate, JobView } from "../shared.mts";
+export type Shortlist = { view: JobView; more: () => void };
 
 export type SavedProps = { saved: Set<string>; toggle: (url: string) => void };
-const knownNames: Record<string, string> = {
-  rag: "RAG",
-  mcp: "MCP",
-  sql: "SQL",
-  javascript: "JavaScript",
-  typescript: "TypeScript",
-  postgresql: "PostgreSQL",
-  "node.js": "Node.js",
-  llms: "LLMs",
-  llm: "LLM",
-  langchain: "LangChain",
-  langgraph: "LangGraph",
-  fastapi: "FastAPI",
-  "rest apis": "REST APIs",
-  rest: "REST",
-  "power bi": "Power BI",
-  "next.js": "Next.js",
-  "ci/cd": "CI/CD",
-  aws: "AWS",
-  react: "React",
-  ai: "AI",
-};
-function display(s: string) {
-  return Object.hasOwn(knownNames, s)
-    ? knownNames[s]
-    : s.slice(0, 1).toUpperCase() + s.slice(1);
-}
-
 export function JobCard({
   item,
   saved,
   toggle,
   learn,
-}: { item: Result; learn?: (s: string) => void } & SavedProps) {
+  ask,
+}: {
+  item: Result;
+  learn?: (s: string) => void;
+  ask?: () => void;
+} & SavedProps) {
   const { job, matched, unverified, experience, group } = item;
   const booked = saved.has(job.url);
   const info = matchInfo(item);
-  const gap =
-    learn &&
-    unverified.find((s) =>
-      /^(rag|mcp|langchain|langgraph|llms?|generative ai|vector databases|ai agents|agentic ai)$/i.test(
-        s,
-      ),
-    );
+  const gap = learn && studyPlan(unverified)[0]?.gaps[0];
   return (
     <article className="job">
       <div className="jobTitle">
@@ -175,16 +149,26 @@ export function JobCard({
           Where can I learn {display(gap)}?<ArrowRight />
         </button>
       )}
+      {ask && (
+        <button className="learn" onClick={ask}>
+          <MessageCircle />
+          Ask about this job
+        </button>
+      )}
     </article>
   );
 }
 
 export function JobCards({
+  ref,
+  ask,
   turn,
   edit,
   learn,
   ...saved
 }: {
+  ref?: Ref<Shortlist>;
+  ask?: (position: number) => void;
   turn: Turn;
   edit: (c: Candidate) => void;
   learn: (s: string) => void;
@@ -204,6 +188,23 @@ export function JobCards({
           .includes(filter.trim().toLowerCase())),
   );
   const results = filtered.filter((item) => !fit || item.group === fit);
+  const list = useRef<HTMLDivElement>(null);
+  function more() {
+    const next = top < results.length ? top : Math.max(0, results.length - 1);
+    setTop(Math.min(top + 3, Math.max(3, results.length)));
+    requestAnimationFrame(() =>
+      list.current
+        ?.querySelectorAll("article")
+        [next]?.scrollIntoView({ block: "start" }),
+    );
+  }
+  useImperativeHandle(ref, () => ({
+    view: {
+      turnId: turn.id,
+      visible: results.slice(0, top).map((item) => jobs.indexOf(item)),
+    },
+    more,
+  }));
   const groups = [
     ["relevant", "Role match"],
     ["stretch", "Stretch"],
@@ -217,10 +218,11 @@ export function JobCards({
     }))
     .filter((g) => g.count || g.id === fit);
   return (
-    <div className="joblist">
+    <div className="joblist" ref={list}>
       <div className="jobControls">
         <b>
-          {results.length} {results.length === 1 ? "result" : "results"}
+          Showing {Math.min(top, results.length)} of {results.length}{" "}
+          {results.length === 1 ? "result" : "results"}
         </b>
         {turn.profile && (
           <button onClick={() => edit(turn.profile!)}>
@@ -229,6 +231,12 @@ export function JobCards({
           </button>
         )}
       </div>
+      {turn.shortlistSize != null && (
+        <small>
+          Checked {turn.shortlistSize} portal{" "}
+          {turn.shortlistSize === 1 ? "listing" : "listings"}
+        </small>
+      )}
       <div className="filters">
         <input
           aria-label="Filter results"
@@ -279,8 +287,14 @@ export function JobCards({
           )}
         </div>
       )}
-      {results.slice(0, top).map((item) => (
-        <JobCard key={item.job.url} item={item} learn={learn} {...saved} />
+      {results.slice(0, top).map((item, i) => (
+        <JobCard
+          key={item.job.url}
+          item={item}
+          learn={learn}
+          ask={ask ? () => ask(i + 1) : undefined}
+          {...saved}
+        />
       ))}
       {!results.length && (
         <div className="noJobs">
@@ -299,9 +313,9 @@ export function JobCards({
       {results.length > 3 && (
         <button
           className="showAll"
-          onClick={() => setTop(top === 3 ? results.length : 3)}
+          onClick={top < results.length ? more : () => setTop(3)}
         >
-          {top === 3 ? "Show all " + results.length + " results" : "Show fewer"}
+          {top < results.length ? "Show more" : "Show fewer"}
           <ChevronDown />
         </button>
       )}

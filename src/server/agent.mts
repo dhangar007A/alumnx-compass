@@ -28,7 +28,8 @@ import type { Rates } from "../domain/usage.mts";
 import { buildSearch, type Section } from "../domain/retrieval.mts";
 import { estimateNanoUSD } from "../domain/usage.mts";
 import { discover, searchIntent } from "./jobs.mts";
-import type { Reply, Turn, Meter, Candidate } from "../shared.mts";
+import type { Reply, Turn, Meter, Candidate, JobView } from "../shared.mts";
+import { answerListing } from "../domain/listing.mts";
 
 const sections: Section[] =
   existsSync("private/knowledge.json") &&
@@ -282,7 +283,9 @@ export async function respond(
   history: Turn[],
   profile?: Candidate,
   allowModel = true,
+  jobView?: JobView,
 ): Promise<Reply> {
+  if (jobView) return answerListing(q, history, jobView);
   const faq = !profile && matchFAQ(q);
   if (faq) return faq;
   const previous = history.at(-1);

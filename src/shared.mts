@@ -1,5 +1,6 @@
 import type { Listing, Profile } from "./domain/ranking.mts";
 export type Candidate = Profile & { education?: string };
+export type JobView = { turnId: string; visible: number[] };
 export type Job = Listing & {
   company?: string;
   experienceText?: string;
@@ -41,6 +42,8 @@ export type Reply = {
   sources?: { heading: string; page: number; id: string; excerpt?: string }[];
   duration?: number;
   jobs?: Result[];
+  jobRef?: { turnId: string; index: number };
+  shortlistSize?: number;
   meter?: Meter[];
   missing?: boolean;
   retry?: boolean;

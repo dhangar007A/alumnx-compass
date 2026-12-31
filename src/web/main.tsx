@@ -3,7 +3,6 @@ import { createRoot } from "react-dom/client";
 import {
   ArrowUpRight,
   Bookmark,
-  BookmarkCheck,
   ExternalLink,
   CheckCheck,
   CloudUpload,
@@ -13,7 +12,6 @@ import {
   ChartNoAxesCombined,
   ChevronDown,
   CircleUserRound,
-  ClipboardCheck,
   Copy,
   Menu,
   MessageCircle,
@@ -44,15 +42,19 @@ import {
   type Rating,
   type Meter,
   type Result,
+  type JobView,
 } from "../shared.mts";
 import "@fontsource-variable/inter";
 import "@fontsource-variable/manrope";
-import { experienceLabel } from "../domain/experience.mts";
+import { ProfileForm, type ProfilePreview } from "./ProfileForm";
 import Welcome from "./Welcome";
 import Analytics, { type Report, totals, ratings } from "./Analytics";
-import { JobCards, JobCard } from "./Jobs";
+import { JobCards, type Shortlist } from "./Jobs";
+import { listingIntent } from "../domain/listing.mts";
+import { SavedJobs } from "./SavedJobs";
 import "./style.css";
 import "./panels.css";
+import "./comparison.css";
 
 type Data = {
   threads: Thread[];
@@ -64,13 +66,13 @@ type Data = {
   saved: string[];
 };
 
-type ProfilePreview = Candidate & { experienceEvidence?: string };
 type TurnRequest = {
   id: string;
   threadId: string;
   question: string;
   allowModel: boolean;
   candidate?: Candidate;
+  jobView?: JobView;
 };
 class RejectedInput extends Error {}
 
@@ -108,6 +110,12 @@ async function api<T>(
 const time = (date: string) =>
   new Date(date).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 const followUps = (turn: Turn) => {
+  if (turn.jobRef)
+    return [
+      "Which skills am I missing?",
+      "Where can I learn those skills?",
+      "Is it remote?",
+    ];
   if (turn.awaitingMode) return ["Remote only", "Hybrid only", "Onsite only"];
   if (turn.topic === "Jobs")
     return turn.jobs?.length
@@ -173,6 +181,15 @@ function App() {
     bottom = useRef<HTMLDivElement>(null);
   const current = data.threads.find((t) => t.id === active);
   const turns = current?.turns || [];
+  const shortlist = useRef<Shortlist>(null);
+  const latestJobs = turns.findLast(
+    (t) =>
+      t.jobs != null ||
+      t.awaitingKeyword ||
+      t.awaitingMode ||
+      t.retry ||
+      t.topic !== "Jobs",
+  );
   const busy = !!pending || loading || upload;
   const meters = turns.flatMap((t) => t.meter || []);
   const visible = data.threads.filter((t) =>
@@ -189,7 +206,7 @@ function App() {
   const saved = new Set(data.saved);
   const library = new Map<string, Result>();
   for (const t of data.threads)
-    for (const m of t.turns)
+    for (const m of [...t.turns].reverse())
       for (const item of m.jobs ?? [])
         if (saved.has(item.job.url) && !library.has(item.job.url))
           library.set(item.job.url, item);
@@ -286,6 +303,21 @@ function App() {
   async function send(text: string, candidate?: Candidate) {
     const q = text.trim();
     if (!q || busy) return;
+    const list = shortlist.current;
+    if (
+      !candidate &&
+      list &&
+      turns.at(-1)?.topic === "Jobs" &&
+      /^(?:show |see )?more(?: jobs| results| roles)?[.!?]*$/i.test(q)
+    ) {
+      list.more();
+      setDraft("");
+      return;
+    }
+    const jobView =
+      !candidate && list && turns.at(-1)?.topic === "Jobs" && listingIntent(q)
+        ? list.view
+        : undefined;
     const same =
       unconfirmed?.question === q &&
       unconfirmed.candidate === candidate &&
@@ -300,7 +332,8 @@ function App() {
           threadId: current?.id || crypto.randomUUID(),
           question: q,
           candidate,
-          allowModel: data.gemini && allowModel,
+          jobView,
+          allowModel: !jobView && data.gemini && allowModel,
         };
     setUnconfirmed(undefined);
     setDraft("");
@@ -561,6 +594,9 @@ function App() {
                     <img src="/compass.svg" alt="Compass" />
                     <div className="bubble">
                       <div className="answer">{t.answer}</div>
+                      {t.jobRef && (
+                        <OriginalListing turns={turns} reference={t.jobRef} />
+                      )}
                       {!!t.sources?.length && (
                         <details
                           className="sources"
@@ -593,6 +629,13 @@ function App() {
                       )}
                       {!!t.jobs?.length && (
                         <JobCards
+                          ref={t === latestJobs ? shortlist : undefined}
+                          ask={
+                            t === latestJobs && turns.at(-1)?.topic === "Jobs"
+                              ? (position) =>
+                                  send("Tell me about job " + position)
+                              : undefined
+                          }
                           turn={t}
                           saved={saved}
                           toggle={bookmark}
@@ -829,38 +872,15 @@ function App() {
             />
           )}
           {modal === "saved" && (
-            <div className="joblist">
-              {!library.size ? (
-                <div className="emptySaved">
-                  <BookmarkCheck />
-                  <h3>Keep a shortlist</h3>
-                  <p>
-                    Use the bookmark on a job to save it with its conversation.
-                  </p>
-                  <button className="primary" onClick={() => setModal("jobs")}>
-                    Find jobs
-                  </button>
-                </div>
-              ) : (
-                <>
-                  <p>
-                    Saved with your chats. Deleting the last chat containing a
-                    job removes it here too.
-                  </p>
-                  {data.saved.map(
-                    (url) =>
-                      library.has(url) && (
-                        <JobCard
-                          item={library.get(url)!}
-                          key={url}
-                          saved={saved}
-                          toggle={bookmark}
-                        />
-                      ),
-                  )}
-                </>
+            <SavedJobs
+              items={data.saved.flatMap((url) =>
+                library.has(url) ? [library.get(url)!] : [],
               )}
-            </div>
+              threads={data.threads}
+              saved={saved}
+              toggle={bookmark}
+              find={() => setModal("jobs")}
+            />
           )}
           {modal === "usage" && <Usage items={meter} />}
           {modal === "search" && (
@@ -1066,84 +1086,26 @@ function CopyButton({ text }: { text: string }) {
     </button>
   );
 }
-function ProfileForm({
-  candidate,
-  submit,
+function OriginalListing({
+  turns,
+  reference,
 }: {
-  candidate: ProfilePreview;
-  submit: (c: Candidate) => void;
+  turns: Turn[];
+  reference: NonNullable<Turn["jobRef"]>;
 }) {
-  const [years, setYears] = useState(
-    candidate.years == null ? "" : String(Number(candidate.years.toFixed(2))),
-  );
-  return (
-    <form
-      onSubmit={(e) => {
-        e.preventDefault();
-        const form = new FormData(e.currentTarget),
-          get = (k: string) => String(form.get(k) || "").trim();
-        submit({
-          skills: get("skills")
-            .split(",")
-            .map((s) => s.trim())
-            .filter(Boolean),
-          targetRole: get("role"),
-          education: get("education"),
-          years: get("years") ? Number(get("years")) : undefined,
-        });
-      }}
+  const item = turns.find((t) => t.id === reference.turnId)?.jobs?.[
+    reference.index
+  ];
+  return item ? (
+    <a
+      className="originalJob"
+      href={item.job.url}
+      target="_blank"
+      rel="noreferrer"
     >
-      <p>
-        Correct any missing information. Only the fields below will be sent to
-        Alumnx Jobs and saved with this chat. Leave out personal contact
-        details.
-      </p>
-      <label>
-        Skills, separated by commas
-        <textarea
-          name="skills"
-          required
-          maxLength={900}
-          defaultValue={candidate.skills.join(", ")}
-          placeholder="Python, SQL, React"
-        />
-      </label>
-      <label>
-        Target role
-        <input name="role" maxLength={80} defaultValue={candidate.targetRole} />
-      </label>
-      <label>
-        Qualifications
-        <input
-          name="education"
-          maxLength={100}
-          defaultValue={candidate.education}
-        />
-      </label>
-      <label>
-        Years of experience
-        <input
-          type="number"
-          min="0"
-          max="70"
-          step="any"
-          name="years"
-          value={years}
-          onChange={(e) => setYears(e.target.value)}
-        />
-        {candidate.experienceEvidence && (
-          <small>{candidate.experienceEvidence}</small>
-        )}
-        {years && Number(years) >= 0 && Number(years) <= 70 && (
-          <small>For matching · {experienceLabel(Number(years))}</small>
-        )}
-      </label>
-      <button className="primary">
-        <ClipboardCheck />
-        Confirm and search jobs
-      </button>
-    </form>
-  );
+      Open original listing <ExternalLink />
+    </a>
+  ) : null;
 }
 function Usage({ items }: { items: Meter[] }) {
   const { tokens, cost } = totals(items);

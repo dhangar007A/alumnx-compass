@@ -335,6 +335,7 @@ export async function discover(
       profile: candidate,
       keyword,
       allJobs,
+      shortlistSize: allJobs.length,
       workMode: mode,
       workModes: modes,
       cities,

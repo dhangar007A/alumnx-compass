@@ -1,6 +1,204 @@
 import { test, expect } from "@playwright/test";
 import { rank } from "../src/domain/ranking.mts";
+import { answerListing } from "../src/domain/listing.mts";
+import type { Turn, Job } from "../src/shared.mts";
 test.use({ channel: "chrome" });
+
+test("compares two bookmarks from separate searches locally and follows the visible job", async ({
+  page,
+}) => {
+  const profile = {
+    targetRole: "Backend Engineer",
+    years: 2,
+    skills: ["Python", "SQL", "Docker"],
+  };
+  const created = "2026-12-31T02:00:00Z";
+  const raw: Job[] = [
+    {
+      title: "Backend Engineer",
+      company: "Juniper",
+      location: "Hyderabad",
+      workMode: "remote",
+      experienceText: "2 years",
+      minYears: 2,
+      requiredSkills: ["Python", "SQL", "RAG"],
+      url: "https://example.org/first",
+    },
+    {
+      title: "API Developer",
+      company: "Coral",
+      location: "Pune",
+      workMode: "hybrid",
+      experienceText: "3 years",
+      minYears: 3,
+      requiredSkills: ["Python", "Docker", "MCP", "Redis"],
+      url: "https://example.org/second",
+    },
+    ...Array.from({ length: 5 }, (_, i) => ({
+      title: "Support Engineer " + i,
+      company: "Delta",
+      location: "Pune",
+      requiredSkills: ["Python"],
+      url: "https://example.org/test" + i,
+    })),
+  ];
+  const seed: Turn = {
+    created,
+    id: crypto.randomUUID(),
+    question: "Backend jobs",
+    answer: "My shortlist",
+    topic: "Jobs",
+    jobs: rank(profile, raw),
+    shortlistSize: 7,
+    profile,
+  };
+  const previous: Turn = {
+    ...seed,
+    created: "2026-12-30T01:00:00Z",
+    id: "past",
+    profile: undefined,
+    jobs: [
+      {
+        job: raw[1],
+        experience: "unknown",
+        group: "search",
+        matched: [],
+        unverified: [],
+      },
+    ],
+  };
+  // The earlier search is the only source for the second bookmark.
+  seed.jobs = seed.jobs!.filter((x) => x.job.url !== raw[1].url);
+  seed.shortlistSize = 6;
+  const history = [seed];
+  const posts: unknown[] = [];
+  await page.addInitScript(() => localStorage.setItem("thread", "current"));
+  await page.route("**/api/threads", (route) =>
+    route.fulfill({
+      json: {
+        threads: [
+          { id: "current", title: "Current", turns: history, updated: created },
+          {
+            id: "prior",
+            title: "Earlier",
+            turns: [previous],
+            updated: previous.created,
+          },
+        ],
+        saved: raw.slice(0, 3).map((j) => j.url),
+        jobs: true,
+        gemini: true,
+        staff: false,
+      },
+    }),
+  );
+  await page.route("**/api/turns", (route) => {
+    const body = route.request().postDataJSON();
+    posts.push(body);
+    if (!body.jobView || body.allowModel) return route.abort();
+    const answer = answerListing(body.question, history, body.jobView);
+    history.push({ ...answer, id: body.id, question: body.question, created });
+    return route.fulfill({
+      json: {
+        id: "current",
+        title: "Current",
+        turns: history,
+        updated: created,
+      },
+    });
+  });
+  await page.setViewportSize({ width: 1366, height: 890 });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Saved jobs 3" }).click();
+  const dialog = page.getByRole("dialog");
+  const traffic: string[] = [];
+  page.on("request", (r) => traffic.push(r.url()));
+  const compare = dialog.getByRole("button", { name: "Compare", exact: true });
+  await expect(compare).toBeDisabled();
+  await dialog
+    .getByRole("button", { name: /Compare Backend Engineer/ })
+    .click();
+  await dialog.getByRole("button", { name: /Compare API Developer/ }).click();
+  await expect(
+    dialog.getByRole("button", { name: /Compare Support Engineer/ }),
+  ).toBeDisabled();
+  await compare.click();
+  await expect(dialog.getByLabel(/Skills,/)).toHaveValue("Python, SQL, Docker");
+  await dialog.getByRole("button", { name: "Compare these jobs" }).click();
+  await expect(
+    dialog.getByText(/Review Backend Engineer at Juniper first/),
+  ).toBeVisible();
+  await expect(dialog.getByRole("table")).toContainText("1 year below");
+  await expect(dialog.getByRole("table")).toContainText("MCP, Redis");
+  await expect(
+    dialog.getByRole("link", { name: /API Developer/ }),
+  ).toHaveAttribute("href", raw[1].url);
+  await expect(dialog).toContainText("Week 4");
+  await expect(dialog).toContainText("MCP Toolbox");
+  await expect(dialog).toContainText(
+    "No verified curriculum activity for Redis",
+  );
+  await expect(dialog.getByRole("link", { name: /p\. 6/ })).toBeVisible();
+  for (const width of [1366, 390, 320]) {
+    await page.setViewportSize({ width, height: width === 320 ? 690 : 900 });
+    expect(
+      await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth),
+    ).toBe(true);
+    await page.screenshot({ path: "tmp/compare-" + width + ".png" });
+  }
+  await dialog.getByRole("button", { name: "Edit profile" }).click();
+  await dialog.getByLabel(/Skills,/).fill("Docker, MCP, Redis");
+  await dialog.getByLabel(/Years of experience/).fill("3");
+  await dialog.getByRole("button", { name: "Compare these jobs" }).click();
+  await expect(dialog).toContainText("Review API Developer at Coral first");
+  await page.keyboard.press("Escape");
+  await page.setViewportSize({ width: 1366, height: 890 });
+  const ask = async (text: string) => {
+    const input = page.getByLabel("Message Compass");
+    await input.fill(text);
+    await input.press("Enter");
+  };
+  const cards = page.locator(".joblist article");
+  await expect(cards).toHaveCount(3);
+  await ask("Show more");
+  await expect(cards).toHaveCount(6);
+  expect(traffic.filter((url) => url.includes("/api/"))).toEqual([]);
+  await page.getByLabel("Filter results").fill("Pune");
+  await expect(cards.first()).toContainText("Support Engineer 0");
+  await ask("Why this job?");
+  await expect(page.locator(".answer").last()).toContainText(
+    "Support Engineer 0",
+  );
+  await ask("Tell me about job 2");
+  await expect(page.locator(".answer").last()).toContainText(
+    "Support Engineer 1",
+  );
+  await ask("Is it remote?");
+  await expect(page.locator(".answer").last()).toContainText(
+    "Pune · Work mode not listed",
+  );
+  await expect(
+    page.getByRole("link", { name: /Open original listing/ }).last(),
+  ).toHaveAttribute("href", raw[3].url);
+  expect(posts).toHaveLength(3);
+  expect(posts[0]).toMatchObject({
+    allowModel: false,
+    jobView: { turnId: seed.id, visible: [1, 2, 3] },
+  });
+  history.push({
+    id: crypto.randomUUID(),
+    created,
+    topic: "Jobs",
+    question: "Find new jobs",
+    answer: "Which keyword?",
+    awaitingKeyword: true,
+  });
+  await page.reload();
+  await expect(cards).toHaveCount(3);
+  await expect(
+    page.getByRole("button", { name: "Ask about this job" }),
+  ).toHaveCount(0);
+});
 test("ranked cards explain a stretch and combine match, city and mode filters", async ({
   page,
 }) => {

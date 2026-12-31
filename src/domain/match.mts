@@ -51,3 +51,33 @@ export function matchInfo(item: Result) {
         : "Experience unverified";
   return { label, rationale, requirement };
 }
+
+const knownNames: Record<string, string> = {
+  rag: "RAG",
+  mcp: "MCP",
+  sql: "SQL",
+  javascript: "JavaScript",
+  typescript: "TypeScript",
+  postgresql: "PostgreSQL",
+  "node.js": "Node.js",
+  llms: "LLMs",
+  llm: "LLM",
+  langchain: "LangChain",
+  crewai: "CrewAI",
+  "google adk": "Google ADK",
+  langgraph: "LangGraph",
+  fastapi: "FastAPI",
+  "rest apis": "REST APIs",
+  rest: "REST",
+  "power bi": "Power BI",
+  "next.js": "Next.js",
+  "ci/cd": "CI/CD",
+  aws: "AWS",
+  react: "React",
+  ai: "AI",
+};
+export function display(s: string) {
+  return Object.hasOwn(knownNames, s)
+    ? knownNames[s]
+    : s.slice(0, 1).toUpperCase() + s.slice(1);
+}

@@ -646,6 +646,114 @@ test("chat explains a filtered stretch with the exact gap while keyword search k
     seed.allJobs?.map((j) => j.url),
   );
 });
+test("listing questions use visible offsets, keep the selected job and cite only reviewed gaps", async () => {
+  const profile = { skills: ["Python"], years: 1, targetRole: "Backend" };
+  const jobs = rank(
+    profile,
+    ["Java", "Redis", "RAG"].map((gap, i) => ({
+      title: "Backend Engineer " + i,
+      company: "Studio " + i,
+      requiredSkills: ["Python", gap],
+      url: "https://example.org/" + i,
+      minYears: 1.5,
+      location: "Pune",
+      workMode: "hybrid" as const,
+    })),
+  );
+  const history: Turn[] = [
+    {
+      id: "seed",
+      created: "",
+      question: "",
+      answer: "",
+      topic: "Jobs",
+      jobs,
+      profile,
+    },
+  ];
+  async function ask(question: string, visible = [1, 2], turnId = "seed") {
+    const result = await respond(question, history, undefined, true, {
+      turnId,
+      visible,
+    });
+    assert.equal(result.meter, undefined);
+    history.push({
+      ...result,
+      question,
+      id: String(history.length),
+      created: "",
+    });
+    return result;
+  }
+  assert.match((await ask("Why this job?")).answer, /Backend Engineer 1/);
+  assert.match(
+    (await ask("What skills am I missing for the second job?")).answer,
+    /Unconfirmed · RAG/,
+  );
+  const learn = await ask("Where can I learn those skills?");
+  assert.match(learn.answer, /Week 4.*RAG chatbot/);
+  assert.equal(learn.sources?.[0].page, 6);
+  assert.equal((await ask("Is it remote?")).jobRef?.index, 2);
+  assert.match(
+    (await ask("How much experience does it require?")).answer,
+    /6 months below/,
+  );
+  assert.equal((await ask("What salary does it pay?")).missing, true);
+  const noLesson = await ask("Where can I learn those skills?", [1]);
+  assert.equal(noLesson.sources, undefined);
+  assert.match(noLesson.answer, /Redis/);
+  for (const visible of [[], [1, 1], [0, 99], [2, 1]])
+    assert.equal((await ask("Why this job?", visible)).jobRef, undefined);
+  assert.equal((await ask("Tell me about job 3")).missing, true);
+  assert.equal(
+    (await ask("Why this job?", [0], "other-chat")).jobRef,
+    undefined,
+  );
+});
+test("the API rejects foreign listing references without model or portal calls", async () => {
+  const app = await createApp(true);
+  const original = globalThis.fetch;
+  let calls = 0;
+  try {
+    globalThis.fetch = async () => {
+      calls++;
+      throw new Error("No external requests expected");
+    };
+    process.env.GEMINI_API_KEY = "test-placeholder";
+    const headers = { cookie: "compass=" + crypto.randomUUID() };
+    const threadId = crypto.randomUUID();
+    const post = (question: string, jobView?: unknown) =>
+      app.inject({
+        method: "POST",
+        url: "/api/turns",
+        headers,
+        payload: { threadId, id: crypto.randomUUID(), question, jobView },
+      });
+    await post("Compare Accelerator plans");
+    const row = await post("Why this job?", {
+      turnId: crypto.randomUUID(),
+      visible: [0],
+    });
+    const last = row.json().turns.at(-1);
+    assert.equal(last.localOnly, true);
+    assert.equal(last.missing, true);
+    assert.equal(last.jobRef, undefined);
+    assert.equal(calls, 0);
+    assert.equal(
+      (
+        await post("Tell me about job 1", {
+          turnId: crypto.randomUUID(),
+          visible: [-1],
+        })
+      ).statusCode,
+      400,
+    );
+  } finally {
+    delete process.env.GEMINI_API_KEY;
+    globalThis.fetch = original;
+    await app.close();
+  }
+});
 test("portal units, ranges and onsite spellings preserve eligibility", () => {
   const listing = (duration: string) =>
     parseJobs(

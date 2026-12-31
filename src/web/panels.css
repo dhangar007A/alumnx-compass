@@ -282,6 +282,18 @@
 .joblist .showAll {
   margin: auto;
 }
+.originalJob {
+  color: var(--teal);
+  font-size: 13px;
+  font-weight: 600;
+  margin-top: 10px;
+  gap: 6px;
+  width: fit-content;
+}
+.originalJob svg {
+  width: 15px;
+  height: 15px;
+}
 .emptySaved {
   text-align: center;
   padding: 18px 5px;

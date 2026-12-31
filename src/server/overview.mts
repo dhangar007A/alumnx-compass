@@ -1,45 +1,7 @@
 import type { Section } from "../domain/retrieval.mts";
 
-// Page 6 of the overview, ordered by week. The same text backs citations and
-// individual project answers in both index modes.
-const curriculum = [
-  {
-    topic: "Week 1 covers generative AI, LLM foundations and APIs.",
-    project: "an eCommerce chatbot",
-  },
-  {
-    topic:
-      "Week 2 covers AI agents, LangChain, LangGraph, CrewAI, Google ADK, Agno, agent observability and evaluation.",
-    project: "a pet store WhatsApp agent",
-  },
-  {
-    topic:
-      "Week 3 covers production applications, memory, deployment and guardrails.",
-    project: "the Agentic App",
-  },
-  {
-    topic: "Week 4 covers RAG, embeddings, vector databases and chunking.",
-    project: "a RAG chatbot",
-  },
-  {
-    topic:
-      "Week 5 covers RAG evaluation, observability, hybrid retrieval, graph RAG and security.",
-    project: "a knowledge base",
-  },
-  {
-    topic: "Week 6 covers integration with MCP.",
-    project:
-      "the MCP Toolbox using local and remote servers, connect agents and secure the servers",
-  },
-] as const;
-export const weeks = curriculum.map(
-  ({ topic, project }) => topic + " You build " + project + ".",
-);
-export function weekProject(week: number) {
-  return (
-    "In week " + week + ", you build " + curriculum[week - 1].project + "."
-  );
-}
+import { weeks } from "../domain/curriculum.mts";
+export { weeks, weekProject } from "../domain/curriculum.mts";
 export const capstone =
   "The Saturday capstone project across all six weeks is the AI Orchard Agent. By demo day, it plans a farm survey, finds ripe fruit and produces a harvest report.";
 export const ragComparison =

@@ -1,0 +1,223 @@
+.saved.modal:has(.sideBySide) {
+  width: min(720px, 94vw);
+}
+.savedPanel {
+  overflow-wrap: anywhere;
+}
+.compareBar,
+.compareIntro,
+.pairNames div,
+.practice h3,
+.comparisonForm .pairNames b {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.compareBar,
+.compareIntro {
+  justify-content: space-between;
+}
+.compareBar {
+  position: sticky;
+  top: 0;
+  background: #eef8f5;
+  border: 1px solid #d7eee5;
+  border-radius: 14px;
+  padding: 12px;
+  z-index: 1;
+}
+.compareBar small,
+.savedPanel > small,
+.sideBySide small {
+  display: block;
+}
+.compareBar .primary {
+  margin: 0;
+  width: auto;
+  padding: 11px 14px;
+  font-size: 13px;
+}
+.compareBar .primary:disabled {
+  background: #dcebe7;
+  color: #456960;
+  opacity: 1;
+  box-shadow: none;
+}
+.savedPanel button svg,
+.sideBySide a svg {
+  width: 16px;
+  height: 16px;
+}
+.savedItem {
+  border: 1px solid #dce8e4;
+  border-radius: 16px;
+}
+.savedItem:has(.chooseRole[aria-pressed="true"]) {
+  border-color: var(--teal);
+  box-shadow: 0 0 0 1px var(--teal);
+}
+.savedItem .job {
+  border: 0;
+}
+.savedItem .chooseRole {
+  width: 100%;
+  border-top: 1px solid var(--edge);
+  justify-content: center;
+  border-radius: 0 0 15px 15px;
+  padding: 11px;
+}
+.chooseRole[aria-pressed="true"] {
+  background: #e5f7ef;
+}
+.chooseRole:disabled {
+  opacity: 0.5;
+}
+.savedPanel > small {
+  margin-top: 14px;
+}
+.pairNames {
+  display: grid;
+  gap: 8px;
+  margin: 12px 0;
+}
+.pairNames div {
+  font-size: 13px;
+}
+.pairNames b {
+  flex: none;
+  background: #ebf6f2;
+  color: #006856;
+  border-radius: 7px;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+}
+.comparisonForm select {
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.compareIntro button,
+.returnList {
+  color: var(--teal);
+  font-size: 13px;
+  font-weight: 600;
+  padding: 8px 0;
+}
+.compareIntro h3,
+.comparisonForm h3 {
+  margin: 8px 0;
+  font-size: 18px;
+  letter-spacing: -0.4px;
+}
+.recommend {
+  padding: 14px;
+  background: #e9f8f1;
+  border: 1px solid #cfecdd;
+  border-radius: 12px;
+  color: #085b48;
+  margin: 14px 0;
+}
+.sideBySide p {
+  font-size: 13px;
+  line-height: 1.5;
+  margin: 4px 0 0;
+  color: #385751;
+}
+.sideBySide table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  table-layout: fixed;
+  border: 1px solid var(--edge);
+  border-radius: 13px;
+  margin-bottom: 9px;
+  text-align: left;
+  font-size: 13px;
+}
+.sideBySide td,
+.sideBySide th {
+  vertical-align: top;
+  padding: 10px 12px;
+  line-height: 1.45;
+}
+.sideBySide thead th {
+  background: white;
+  position: sticky;
+  top: 0;
+  border-bottom: 1px solid var(--edge);
+}
+.sideBySide thead th:first-child {
+  border-top-left-radius: 12px;
+}
+.sideBySide thead th:last-child {
+  border-top-right-radius: 12px;
+}
+.sideBySide tbody th {
+  font-size: 12px;
+  padding-block: 6px;
+  background: #f3f7f6;
+  color: #46615e;
+}
+.sideBySide td + td,
+.sideBySide th + th {
+  border-left: 1px solid var(--edge);
+}
+.sideBySide a {
+  color: #006b58;
+  display: inline;
+  font-weight: 650;
+}
+.sideBySide a:hover {
+  text-decoration: underline;
+}
+.sideBySide a svg {
+  vertical-align: middle;
+}
+.sideBySide .fitBadge {
+  display: inline-block;
+  margin-top: 6px;
+  font-size: 12px;
+}
+.practice {
+  margin-top: 18px;
+}
+.activity {
+  border-left: 3px solid #79b7a8;
+  padding: 1px 12px;
+  margin: 12px 0;
+  font-size: 13px;
+}
+.practice a {
+  font-size: 13px;
+}
+.practice > p {
+  margin-top: 10px;
+}
+@media (max-width: 480px) {
+  .saved.modal {
+    padding: 15px;
+  }
+  .compareBar {
+    padding: 9px;
+    font-size: 13px;
+  }
+  .compareBar .primary {
+    padding: 9px;
+    font-size: 12px;
+    gap: 5px;
+  }
+  .compareIntro h3 {
+    font-size: 16px;
+  }
+  .compareIntro button {
+    font-size: 12px;
+  }
+  .sideBySide td,
+  .sideBySide th {
+    font-size: 12px;
+    padding: 9px 8px;
+  }
+  .sideBySide .fitBadge {
+    font-size: 11px;
+  }
+}

@@ -91,6 +91,12 @@ The benchmark formats the rows as portal text, runs the actual parser and applie
 
 Both Compass versions retained all 30 eligible rows with zero filter violations. The developer-authored labels and examples informed the ranking rules. This is a regression benchmark with simulated input order. It cannot measure improvement over a live portal or predict hiring outcomes. Independent labels on unseen listings would be needed to estimate real-world relevance.
 
+### Saved jobs and follow-ups
+
+`npm test` checks that comparing two listings uses one profile, reverses the recommendation when the evidence changes and avoids a preference when the evidence ties or is insufficient. It checks curriculum coverage, visible positions, follow-up references and rejection of references outside the chat.
+
+`npm run test:ui` uses fictional listings from separate searches for the comparison test. It checks the dialog at 1366, 390 and 320 pixels, edits the profile and verifies that comparison and “Show more” generate no API requests. It also checks the original posting link after filtering and asking about job 2. The browser test stubs chat responses. These checks exercise the interface independently of the optional live portal test.
+
 ## Runtime measurements
 
 Use **Analytics** in the app to filter by date and conversation. The server stores metrics with saved turns in PostgreSQL or PGlite.

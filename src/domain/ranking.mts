@@ -131,18 +131,26 @@ export function rank<T extends Listing>(profile: Profile, listings: T[]) {
       group,
     };
   });
-  function priority(item: (typeof ranked)[number]) {
-    if (item.group === "relevant") return 0;
-    if (item.nearStretch) return 1;
-    if (item.group === "transferable") return 2;
-    if (item.group === "stretch") return 3;
-    return 4;
-  }
-  // Stable sorting preserves portal order when the evidence is identical.
-  return ranked.sort(
-    (a, b) =>
-      priority(a) - priority(b) ||
-      b.total - a.total ||
-      b.matched.length - a.matched.length,
+  return ranked.sort(compareFit);
+}
+type Fit = {
+  group: string;
+  nearStretch: boolean;
+  total: number;
+  matched: string[];
+};
+function priority(item: Fit) {
+  if (item.group === "relevant") return 0;
+  if (item.nearStretch) return 1;
+  if (item.group === "transferable") return 2;
+  if (item.group === "stretch") return 3;
+  return 4;
+}
+// Stable sorting preserves portal order when the evidence is identical.
+export function compareFit(a: Fit, b: Fit) {
+  return (
+    priority(a) - priority(b) ||
+    b.total - a.total ||
+    b.matched.length - a.matched.length
   );
 }

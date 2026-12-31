@@ -49,6 +49,18 @@ The controller compares the reviewed target with the listing title using [role f
 
 Within each group, skill coverage contributes up to 60 points, role agreement 25 and meeting a stated experience minimum 15. Ties favor more confirmed skills and finally the original order. Chat and job cards share the [explanation logic](src/domain/match.mts). The half-coverage and 12-month cutoffs are product choices. The employer’s stated minimum still applies. See the [offline comparison](eval/README.md#job-recommendations).
 
+### Comparing saved jobs
+
+[Saved jobs](src/web/SavedJobs.tsx) pairs two bookmarked listings with a single profile. The user can reuse a reviewed target role, skill list and experience or enter them manually. The [comparison](src/domain/comparison.mts) runs the same ranker on both listings in the browser, preserving the selected column order. It ignores earlier scores and excludes education. Closing the dialog discards edits. No new portal or model call is needed.
+
+When the scores and ranking criteria tie, neither job has skill overlap, or either listing lacks skill requirements, Compass leaves the choice open. Otherwise it explains which role to review first. Unconfirmed skills are requirements absent from the profile. A [curriculum mapping](src/domain/curriculum.mts) links supported gaps to weekly activities on page 6 and flags gaps without a verified activity.
+
+### Questions about visible results
+
+The browser applies the current card filters and reveals up to three more results locally on “Show more”. For [listing questions](src/domain/listing.mts), it sends the source turn ID and ordered offsets of the displayed cards with the chat question. The server resolves these against the current chat and rejects invalid references. “Job 2” means the second visible card. Follow-ups default to the last referenced job while it remains visible, then to the first visible result.
+
+The reply stores a reference to the original listing. The browser resolves the link from that turn. The server skips model generation, model assessment and portal calls for these questions. Keyword searches provide listing details only. Personalized skill gaps use the profile from the original search.
+
 ## State and service boundaries
 
 | Endpoint | Responsibility |
