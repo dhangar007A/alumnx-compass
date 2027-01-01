@@ -1,46 +1,86 @@
 # Alumnx Compass
 
-Alumnx Compass is an independent personal project for learners comparing Alumnx programs and searching for jobs. Ask a question, check the supporting source, then use a reviewed skills profile to find openings and save a shortlist.
+[![Compass checks](https://github.com/dhangar007A/alumnx-compass/actions/workflows/verify.yml/badge.svg?branch=main)](https://github.com/dhangar007A/alumnx-compass/actions/workflows/verify.yml)
 
-![Compass home screen with chat history, program guidance, job search and resume review](docs/compass.png)
+**Compare training plans, check a job against your skills, and decide what to practice next.** Alumnx Compass is an independent project that connects answers about Alumnx programs to their source pages and explains job recommendations using the requirements in each listing.
 
-[Architecture](ARCHITECTURE.md) · [System diagram](output/pdf/Alumnx-Compass-Architecture.pdf) · [Evaluation and observability](eval/README.md)
+[Run locally](#run-locally) · [Try the walkthrough](#try-the-walkthrough) · [Architecture](ARCHITECTURE.md) · [System diagram (PDF)](output/pdf/Alumnx-Compass-Architecture.pdf) · [Evaluation](eval/README.md)
+
+![Compass home screen with program exploration, job search, resume review and a learning path alongside recent chats](docs/compass.png)
 
 ## Run locally
 
-Use Node.js 22.12 or a later 22.x release and npm. A clean checkout includes 21 short program notes. No account, source PDF or API key is required for local program questions.
+Use **Node.js 22.12 or later in the 22.x series** and npm. The bundled program guide, plan comparison and practice goals work without an API key or account.
 
 ```sh
+git clone https://github.com/dhangar007A/alumnx-compass.git
+cd alumnx-compass
 npm ci
 npm run dev
 ```
 
-Open [Compass on port 4173](http://127.0.0.1:4173). The dev command type-checks, builds the React client and starts Fastify. Restart after edits. Chat data persists under `private/postgres` using PGlite. Run one instance per local database.
+Open [http://127.0.0.1:4173](http://127.0.0.1:4173). The dev command builds the React client and starts Fastify. Restart after edits. PGlite saves local data under `private/postgres`. Run one instance per local database.
 
-## Try a conversation
+## Try the walkthrough
 
-1. Choose **Explore programs**, then ask “Does the cheaper one include mock interviews?” Open a source to check the answer. Ask about a refund policy to see how Compass handles gaps.
-2. With Alumnx connected, select **Find jobs** and search for Python. Try “remote or hybrid”, then “exclude remote jobs” to keep only hybrid results. Try “only in Bangalore” to narrow the shortlist by city. “Show all jobs” clears the filters. These filters reuse up to 15 listings. A city or work mode must be stated in the listing.
-3. Choose **Review my resume**. Enter skills manually or upload a fictional PDF, DOC or DOCX up to 5 MB. Confirm your target role, skills, experience and education. Use the match filters to explore direct matches, stretch roles and transferable skills. Open **Why this match?** to check the experience gap and scoring, then bookmark a role in **Saved jobs**.
-4. Filter the cards and ask “Tell me about job 2” or choose **Ask about this job**. Try “Which skills am I missing?” and “Where can I learn those skills?” on a profile search. “Show more” reveals up to three more matching cards from the same results.
-5. Open **Saved jobs** and select two roles, even from different searches. Choose **Compare**, review or enter one profile, then select **Compare these jobs**. Check the side-by-side requirements and any relevant activities from page 6. Try **Edit profile** to see how another year of experience changes the comparison. These edits stay in the dialog and leave the original chats unchanged.
-6. Rate a reply and mark a job card helpful or unhelpful. Open **Analytics** to compare knowledge coverage, job searches, feedback, response times and estimated usage costs. Select a date range or chat and export the breakdown as CSV.
-   Under **Reply traces**, select **Needs review** to find missing results, negative feedback and flagged model attempts. Expand a trace and choose **Open reply in chat** to inspect your original conversation.
-7. Ask “Which week covers MCP?” and then “What do we build that week?” Expand the source to check the weekly project on page 6. Ask “How many mock interviews do I get?” to see how Compass handles a benefit without a published count.
+### 1. Find a plan within budget
 
-## Plan a learning path
+Choose **Explore programs** and ask **“Does the cheaper one include mock interviews?”** Compass compares the two Accelerator plans. The ₹20,060 plan excludes mock interviews. The ₹25,000 plan includes them, a difference of ₹4,940 including GST. Open the sources under the answer to check the figures.
 
-Press Ctrl+K to search chat titles, questions and answers. Select a matching excerpt to jump to the reply. Unsent messages stay in memory when switching chats and disappear on reload. Escape returns keyboard focus to the control that opened a dialog.
+- Choose **Compare side by side** with a ₹22,000 budget and mock interviews required. Neither plan meets both conditions.
+- Close the comparison and ask **“How many mock interviews do I get?”** The guide lists the benefit but gives no count. Compass should say so.
 
-Choose **Build my learning path** on the welcome screen or **Career planner** in the sidebar. Pick a practice goal or a saved job and review your skills. The planner counts matches with the target skill list. It cannot evaluate proficiency, eligibility or hiring odds.
+### 2. Turn a skill gap into a practice plan
 
-For a quick example, choose **Build a RAG assistant** and enter “LLM, embeddings”. Check the remaining activities against page 6. Tick off completed projects and download the checklist before leaving the dialog. Asking about a week sends just the displayed week question to chat. The planner keeps your edits and checklist in memory while the dialog is open.
+Open **Career planner** in the sidebar or choose **Build my learning path** on the home screen. Select **Build a RAG assistant** and enter `LLM, embeddings`. Check which skills remain, open the suggested projects on page 6 of the guide and download the checklist before closing the planner. The checklist stays in memory while the dialog is open.
 
-Use **Compare plans** to check the two Accelerator fees, benefits and referral conditions. Try a ₹22,000 limit with mock interviews required. Neither plan meets both constraints. Personalised AI Mentorship is a separate program.
+In chat, ask **“Which week covers MCP?”** followed by **“What do we build that week?”** Compass should keep the Week 6 context. Press **Ctrl+K** to find an earlier question or answer.
+
+### 3. Compare two openings
+
+[Connect Alumnx Jobs](#configure-integrations) for live searches. Choose **Find jobs** and search for Python to try a keyword search. For a personalized shortlist, start a new chat with a fictional profile.
+
+1. Choose **Review my resume** and manually enter a backend engineer profile with two years of experience in Python, SQL, FastAPI and Docker. Review the fields before confirming the search.
+2. Open **Why this match?** to see which skills overlap and where the experience requirement differs. Try **“remote or hybrid”**. If at least two jobs remain, ask **“Tell me about job 2”**. The number follows the filtered list.
+3. Bookmark two roles. In **Saved jobs**, select both and choose **Compare**. Change the experience in the comparison to see how the recommendation changes without modifying either chat.
+
+| Compare program fees | Inspect a job match | Compare saved jobs |
+| :--- | :--- | :--- |
+| ![A follow-up answer explains the fee difference and cites two program sources](docs/plan-chat.png) | ![An API Developer listing shows three matching skills and a six-month experience gap](docs/job-match.png) | ![Two saved engineering roles compared against the same skills and experience](docs/job-comparison.png) |
+
+The job screenshots use fictional listings and profiles. A match describes overlap with stated requirements. It cannot predict hiring outcomes.
+
+## How Compass makes decisions
+
+| Request | What happens |
+| --- | --- |
+| Program facts | Reviewed rules handle prices, benefits and common follow-ups. BM25 with aliases retrieves up to three of 21 short notes for open questions. This small index runs in memory without an embedding service or vector database. |
+| Optional Gemini answer | The server checks generated sentences against quotes from the retrieved sections. If the evidence check fails, Compass flags the question as unanswered. With Gemini disabled, it can show a relevant passage directly. |
+| Job search | The TypeScript controller calls `search_jobs_by_keyword` or `search_jobs_by_resume` through MCP. Filters reuse up to 15 returned listings. Saved-job comparisons run locally against one profile. |
+| Feedback and diagnostics | Open **Analytics → Reply traces → Needs review** to inspect missing results, negative feedback and flagged model attempts. Expand a trace to see timing, sources and estimated usage, then jump back to the reply. |
+
+See the [architecture and data flow](ARCHITECTURE.md) for the prompt design, tool boundaries, evidence checks and retry behavior.
+
+## Evaluation
+
+| Offline check | Result on the bundled setup |
+| --- | --- |
+| [Answer scenarios](eval/quality.mts) | 111 of 111 passed across six suites, including follow-ups, missing information and clarification. |
+| [Program retrieval](eval/README.md#retrieval-results) | The expected section ranked first for 35 of 42 questions and appeared in the top three for all 42. |
+| [Job ranking](eval/jobs.mts) | Across five fictional profiles, the original top three included 8 relevant listings out of 15. Compass ranked 15 relevant listings in those 15 spots. |
+
+These examples informed development. The results measure regressions on known cases. Accuracy on new questions and relevance on live listings still need independent evaluation.
+
+```sh
+npm run verify
+npm run test:ui
+```
+
+`verify` builds the app and runs the Node tests and offline benchmarks. The browser suite uses Google Chrome, port 4199 and a temporary database. The [CI workflow](.github/workflows/verify.yml) runs both on pushes to main and pull requests. See the [evaluation guide](eval/README.md) for the scoring rules, live checks and [metric definitions](eval/README.md#runtime-measurements).
 
 ## Configure integrations
 
-Copy `.env.example` to `.env` if you do not have one. Set only the variables you need and restart the service. Keep all credentials on the server.
+Copy [`.env.example`](.env.example) to `.env` if you do not have one. Set only the variables you need and restart the service. Keep all credentials on the server.
 
 | Variable | Purpose |
 |---|---|
@@ -53,17 +93,19 @@ Copy `.env.example` to `.env` if you do not have one. Set only the variables you
 | `STAFF_TOKEN` | Optional long random secret for the cross-session analytics view. By default the dashboard covers the current browser only. |
 | `HOST`, `PORT` | Default to `127.0.0.1` and `4173`. |
 
-### Managed Gemini access
+<details>
+<summary>Configure a managed Gemini gateway and control spending</summary>
 
-For a custom gateway, place its key in a dedicated server variable such as `GEMINI_PROJECT_KEY`. Set `GEMINI_KEY_ENV=GEMINI_PROJECT_KEY` and `GEMINI_BASE_URL` to the trusted origin supplied with that key. Set the supported model and restart. The gateway receives requests and can log their contents. Keep personal and confidential material out of chat.
+Set `GEMINI_KEY_ENV=GEMINI_PROJECT_KEY` and place the gateway key in `GEMINI_PROJECT_KEY`. Use the trusted HTTPS origin supplied with that key for `GEMINI_BASE_URL`. Leave `GEMINI_API_KEY` empty and restart. The gateway can log request contents.
 
-Choose **How is computer vision used?** to exercise an open question. Open the token counter under the response to inspect the model, usage and cost. A fee comparison can run entirely locally. In **Chat options**, turn Gemini off to disable model answers and sentiment checks for subsequent messages in this browser. Explicit job searches still use Alumnx Jobs.
+Ask “How is computer vision used?” and open the token counter under the response to inspect the model, usage and estimated cost. **Chat options** lets you turn off Gemini answers and sentiment checks for subsequent messages in this browser. Explicit job searches still use Alumnx Jobs.
 
-For gateways implementing `GET /v1/usage`, `npm run usage` reports numeric account totals. The dashboard shows estimates from saved conversations. The gateway can also count tests and requests outside Compass.
+Each guest session can make up to six model requests per rolling minute. Sentiment checks on short reactions can use up to a fifth of the daily reservations. Staff analytics includes reservations for deleted chats. Set a spending limit with the provider. For compatible gateways, `npm run usage` reads `GET /v1/usage` to check account totals, which may include traffic outside Compass.
 
-Compass uses a shared daily request counter and a six-request rolling minute limit per guest session. Only short reactions are eligible for sentiment checks, with up to a fifth of daily reservations available to them. Staff analytics shows the app-wide count, including reservations for deleted chats. Prices and token counts vary by request, so configure an independent spending limit at the provider.
+</details>
 
-### Optional local knowledge index
+<details>
+<summary>Build an optional local knowledge index</summary>
 
 For a more detailed index, export the [Alumnx overview](https://docs.google.com/document/d/12lz4L7rbOod86ouZ_ir5pd_uwySbnuw6uUKwNaZcd84/edit?usp=sharing) as `Copy of Alumnx-AI-Labs-Overview.pdf` in the project root. The indexer expects the original 17-page layout. Check the headings and pricing table in `eval/snapshot.py` if the document changes.
 
@@ -74,27 +116,25 @@ npm run knowledge
 
 Restart the app. The server prefers `private/knowledge.json` when present. An optional `private/faq.json` can supply instance-specific answers. Only include information safe for users to read. Set `COMPASS_INDEX=bundled` to force the built-in summaries. Source previews are short summaries with page references to the original overview.
 
+</details>
+
 ## Data handling
 
 - Compass links chats to a 60-day browser cookie. Clearing it leaves the records on the server. Use **Chat options → Delete all chats** before clearing cookies to remove your chats, profiles, votes and bookmarks. Deleting one chat keeps listings bookmarked if another chat references them.
-- The server parses uploads in memory in a child process with time and heap limits. It needs permission to start workers. The reviewed profile and listings are stored in the chat. Use a fictional resume for demos.
-- Alumnx receives the keyword or confirmed profile. The only MCP operations are `search_jobs_by_keyword` and `search_jobs_by_resume`. Users open the original links to apply themselves.
+- Upload a PDF, DOC or DOCX up to 5 MB or enter a profile manually. The server parses uploads in memory in a child process with time and heap limits. It discards the file after parsing. The reviewed profile and listings are stored in the chat. Use a fictional resume for demos.
+- Alumnx receives the keyword or confirmed profile. Users open the original links to apply themselves.
 - Direct Gemini requests may include recent context. Managed gateway answers use the current question and selected public notes. Eligible sentiment checks send the prior answer and the reaction. The application skips likely sensitive text on this path, but detection is imperfect. The analytics export omits message text, files and profile details. Costs use configured list prices and may be partial.
 
-## Evaluation and observability
+## Hosting
 
-Run the offline retrieval benchmark to compare BM25 with and without aliases. The [evaluation guide](eval/README.md) includes measured results, limitations and reproduction steps. In the app, **Analytics** shows which replies cited a source, how often a search returned no listings and how much time and estimated Gemini spend each reply used. Citation counts alone cannot establish correctness. The [metric definitions](eval/README.md#runtime-measurements) explain sample sizes, the treatment of historical data and the limits of these estimates.
+Run a single Node service with child processes enabled, HTTPS and persistent PostgreSQL. Supply `PORT`, `DATABASE_URL` and provider credentials through the host. The hosted command binds to `0.0.0.0` and skips `.env`.
 
-```sh
-npm run verify
-npm run test:ui
-npm run check:release -- http://127.0.0.1:4173
-```
+| Stage | Command |
+| --- | --- |
+| Build | `npm ci --include=dev && npm run build` |
+| Start | `npm run start:hosted` |
+| Health check | `GET /api/health` |
 
-The [GitHub Actions workflow](.github/workflows/verify.yml) runs verification and browser tests for pull requests and pushes to main. Verification includes TypeScript, a client build, Node tests, answer scenarios and offline retrieval and job benchmarks. Tests use simulated Gemini responses and fictional profiles. The browser suite uses installed Google Chrome, port 4199 and an in-memory database. Set `LIVE_JOBS=1` only for an intentional live portal check. The separate release probe needs a running server and makes read-only requests.
+With the app running, use `npm run check:release -- http://127.0.0.1:4173` in a second terminal or substitute the deployed HTTPS origin. This read-only check verifies database health, client assets and a fresh guest session without spending model credits.
 
-## Hosting checklist
-
-Use one Node service that allows child processes. Build with `npm ci --include=dev && npm run build` and start with `npm run start:hosted`. Supply `PORT`, a durable PostgreSQL `DATABASE_URL` and any provider credentials through the host. This command sets production mode, binds to `0.0.0.0` and rejects missing database settings or incomplete provider configuration. It does not load `.env`. Serve over HTTPS for secure cookies. Use `GET /api/health` to verify database connectivity.
-
-The current implementation serializes changes to a chat within one process and limits each chat to 100 turns. Before public access, verify the live Gemini model and tariffs, set provider spending limits, test the hosted database and restrict staff access. Follow the [release checklist](docs/hosting.md) for verification and rollback. See the [architecture](ARCHITECTURE.md) for concurrency limits and data boundaries.
+Compass serializes chat updates within one process and limits each chat to 100 turns. Review the [hosting checklist](docs/hosting.md) for deployment, access controls and rollback.
